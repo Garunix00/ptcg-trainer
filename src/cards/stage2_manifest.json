@@ -1,0 +1,222 @@
+{
+  "Air Balloon": {
+    "tcgdex_id": "me02.5-181",
+    "category": "Trainer",
+    "regulation_mark": "I",
+    "hp": null,
+    "stage": null,
+    "evolve_from": null,
+    "retreat": null,
+    "implemented_in_engine": false,
+    "verified_by_unit_test": false
+  },
+  "Crushing Hammer": {
+    "tcgdex_id": "me05-105",
+    "category": "Trainer",
+    "regulation_mark": "J",
+    "hp": null,
+    "stage": null,
+    "evolve_from": null,
+    "retreat": null,
+    "implemented_in_engine": false,
+    "verified_by_unit_test": false
+  },
+  "Fighting Gong": {
+    "tcgdex_id": "me02.5-187",
+    "category": "Trainer",
+    "regulation_mark": "I",
+    "hp": null,
+    "stage": null,
+    "evolve_from": null,
+    "retreat": null,
+    "implemented_in_engine": false,
+    "verified_by_unit_test": false
+  },
+  "Gravity Mountain": {
+    "tcgdex_id": "sv08-250",
+    "category": "Trainer",
+    "regulation_mark": "H",
+    "hp": null,
+    "stage": null,
+    "evolve_from": null,
+    "retreat": null,
+    "implemented_in_engine": false,
+    "verified_by_unit_test": false
+  },
+  "Hariyama": {
+    "tcgdex_id": "me01-073",
+    "category": "Pokemon",
+    "regulation_mark": "I",
+    "hp": 150,
+    "stage": "Stage1",
+    "evolve_from": "Makuhita",
+    "retreat": 3,
+    "implemented_in_engine": false,
+    "verified_by_unit_test": false
+  },
+  "Judge": {
+    "tcgdex_id": "me03-076",
+    "category": "Trainer",
+    "regulation_mark": "J",
+    "hp": null,
+    "stage": null,
+    "evolve_from": null,
+    "retreat": null,
+    "implemented_in_engine": false,
+    "verified_by_unit_test": false
+  },
+  "Lillie's Determination": {
+    "tcgdex_id": "me02.5-192",
+    "category": "Trainer",
+    "regulation_mark": "I",
+    "hp": null,
+    "stage": null,
+    "evolve_from": null,
+    "retreat": null,
+    "implemented_in_engine": false,
+    "verified_by_unit_test": false
+  },
+  "Lunatone": {
+    "tcgdex_id": "me02.5-105",
+    "category": "Pokemon",
+    "regulation_mark": "I",
+    "hp": 110,
+    "stage": "Basic",
+    "evolve_from": null,
+    "retreat": 1,
+    "implemented_in_engine": false,
+    "verified_by_unit_test": false
+  },
+  "Makuhita": {
+    "tcgdex_id": "me01-072",
+    "category": "Pokemon",
+    "regulation_mark": "I",
+    "hp": 80,
+    "stage": "Basic",
+    "evolve_from": null,
+    "retreat": 2,
+    "implemented_in_engine": false,
+    "verified_by_unit_test": false
+  },
+  "Mega Lucario ex": {
+    "tcgdex_id": "me01-188",
+    "category": "Pokemon",
+    "regulation_mark": "I",
+    "hp": 340,
+    "stage": "Stage1",
+    "evolve_from": "Riolu",
+    "retreat": 2,
+    "implemented_in_engine": false,
+    "verified_by_unit_test": false
+  },
+  "Meowth ex": {
+    "tcgdex_id": "me03-121",
+    "category": "Pokemon",
+    "regulation_mark": "J",
+    "hp": 170,
+    "stage": "Basic",
+    "evolve_from": null,
+    "retreat": 1,
+    "implemented_in_engine": false,
+    "verified_by_unit_test": false
+  },
+  "Pok\u00e9 Pad": {
+    "tcgdex_id": "me02.5-198",
+    "category": "Trainer",
+    "regulation_mark": "J",
+    "hp": null,
+    "stage": null,
+    "evolve_from": null,
+    "retreat": null,
+    "implemented_in_engine": false,
+    "verified_by_unit_test": false
+  },
+  "Premium Power Pro": {
+    "tcgdex_id": "me02.5-199",
+    "category": "Trainer",
+    "regulation_mark": "I",
+    "hp": null,
+    "stage": null,
+    "evolve_from": null,
+    "retreat": null,
+    "implemented_in_engine": false,
+    "verified_by_unit_test": false
+  },
+  "Riolu": {
+    "tcgdex_id": "me02.5-112",
+    "category": "Pokemon",
+    "regulation_mark": "I",
+    "hp": 80,
+    "stage": "Basic",
+    "evolve_from": null,
+    "retreat": 2,
+    "implemented_in_engine": false,
+    "verified_by_unit_test": false
+  },
+  "Risky Ruins": {
+    "tcgdex_id": "me01-127",
+    "category": "Trainer",
+    "regulation_mark": "I",
+    "hp": null,
+    "stage": null,
+    "evolve_from": null,
+    "retreat": null,
+    "implemented_in_engine": false,
+    "verified_by_unit_test": false
+  },
+  "Rosa's Encouragement": {
+    "tcgdex_id": "me03-123",
+    "category": "Trainer",
+    "regulation_mark": "J",
+    "hp": null,
+    "stage": null,
+    "evolve_from": null,
+    "retreat": null,
+    "implemented_in_engine": false,
+    "verified_by_unit_test": false
+  },
+  "Shaymin": {
+    "tcgdex_id": "sv10-185",
+    "category": "Pokemon",
+    "regulation_mark": "I",
+    "hp": 80,
+    "stage": "Basic",
+    "evolve_from": null,
+    "retreat": 1,
+    "implemented_in_engine": false,
+    "verified_by_unit_test": false
+  },
+  "Solrock": {
+    "tcgdex_id": "me02.5-106",
+    "category": "Pokemon",
+    "regulation_mark": "I",
+    "hp": 110,
+    "stage": "Basic",
+    "evolve_from": null,
+    "retreat": 1,
+    "implemented_in_engine": false,
+    "verified_by_unit_test": false
+  },
+  "Switch": {
+    "tcgdex_id": "me01-130",
+    "category": "Trainer",
+    "regulation_mark": "I",
+    "hp": null,
+    "stage": null,
+    "evolve_from": null,
+    "retreat": null,
+    "implemented_in_engine": false,
+    "verified_by_unit_test": false
+  },
+  "Wally's Compassion": {
+    "tcgdex_id": "me01-186",
+    "category": "Trainer",
+    "regulation_mark": "I",
+    "hp": null,
+    "stage": null,
+    "evolve_from": null,
+    "retreat": null,
+    "implemented_in_engine": false,
+    "verified_by_unit_test": false
+  }
+}
