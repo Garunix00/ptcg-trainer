@@ -127,7 +127,7 @@ def shaymin_flower_curtain_blocks(is_benched: bool, has_rule_box: bool) -> bool:
     return is_benched and not has_rule_box
 
 
-def solrock_cosmic_beam_damage(has_lunatone__on_bench: bool) -> int:
+def solrock_cosmic_beam_damage(has_lunatone_on_bench: bool) -> int:
     """Solrock's Cosmic Beam: 70 dmg (ignores Weakness/Resistance) only if Lunatone is on Bench."""
     return 70 if has_lunatone_on_bench else 0
 
