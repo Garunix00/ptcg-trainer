@@ -23,12 +23,27 @@ class DeckEntry:
     set_code: str = ""
     number: str = ""
     confirmed: bool = False
-    catalog_status: str = "NOT_IN_POOL"  # LEGAL | LEGAL (REPRINT) | UNRELEASED | BANNED | NOT_IN_POOL
-    engine_status: str = "NOT_IMPLEMENTED"  # VERIFIED | SPEC_ONLY | ENGINE_UNVERIFIED | NOT_IMPLEMENTED
-    status: str = "PENDING"  # Combined summary status for backwards compatibility
+    catalog_status: str = "NOT_IN_POOL"
+    engine_status: str = "NOT_IMPLEMENTED"
+    status: str = "PENDING"
 
 
 LINE_RE = re.compile(r"^(\d+)\s+(.+?)(?:\s+([A-Z0-9]{2,5})\s+([0-9A-Za-z]+))?$")
+BASIC_ENERGY_TYPES = {
+    "fire",
+    "psychic",
+    "darkness",
+    "fighting",
+    "water",
+    "lightning",
+    "grass",
+    "metal",
+}
+
+
+def _is_basic_energy_name(lower_name: str) -> bool:
+    cleaned = lower_name.removeprefix("basic ").removesuffix(" energy").strip()
+    return lower_name.endswith(" energy") and cleaned in BASIC_ENERGY_TYPES
 
 
 def parse_tcglive_text(text: str) -> list[DeckEntry]:
@@ -89,16 +104,13 @@ def check_entries_legality(entries: list[DeckEntry], format_path: Path) -> list[
 
     pool = load_legal_pool()
     engine_names = _load_engine_card_names()
-    basic_energy_types = {"fire", "psychic", "darkness", "fighting", "water", "lightning", "grass", "metal"}
 
     for e in entries:
         low = e.name.lower()
-        normalized_energy = low.replace("basic ", "").replace(" energy", "")
-        is_basic_energy = low.startswith("basic ") and low.endswith(" energy") and normalized_energy in basic_energy_types
-
+        is_basic_energy = _is_basic_energy_name(low)
         pool_res = check_card(e.name, pool=pool)
 
-        # 1. Catalog Legality (separate from engine readiness)
+        # 1. Catalog Legality
         if low in unreleased_names:
             e.catalog_status = "UNRELEASED"
         elif low in banned:
@@ -110,15 +122,17 @@ def check_entries_legality(entries: list[DeckEntry], format_path: Path) -> list[
         else:
             e.catalog_status = "NOT_IN_POOL"
 
-        # 2. Engine Status (separate from catalog legality)
-        if pool_res.engine_status in ("VERIFIED", "SPEC_ONLY"):
+        # 2. Engine Status
+        if is_basic_energy:
+            e.engine_status = "ENGINE_UNVERIFIED"
+        elif pool_res.engine_status in ("VERIFIED", "SPEC_ONLY"):
             e.engine_status = pool_res.engine_status
-        elif low in engine_names or any(low in k for k in engine_names) or is_basic_energy:
+        elif low in engine_names or any(low in k for k in engine_names):
             e.engine_status = "ENGINE_UNVERIFIED"
         else:
             e.engine_status = "NOT_IMPLEMENTED"
 
-        # 3. Backwards-compatible summary status
+        # 3. Summary status
         if e.catalog_status in ("UNRELEASED", "BANNED"):
             e.status = e.catalog_status
         elif e.engine_status == "VERIFIED" and e.catalog_status.startswith("LEGAL"):
