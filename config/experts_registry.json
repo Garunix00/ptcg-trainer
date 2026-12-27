@@ -1,0 +1,21 @@
+﻿{
+  "updated": "2026-12-27",
+  "scoring_note": "Recency-weighted across the last 7 years; advice is stored with source/date and retired on rotation.",
+  "experts": [
+    {"name": "Andrew Hedrick", "rank_tier": "S", "highlights": "2026 Masters World Champion, 2024 NAIC Champion", "source": "pokemon.com", "last_verified": "2026-12-27"},
+    {"name": "Diego Cassiraga", "rank_tier": "S", "highlights": "2026 Worlds Runner-Up", "source": "pokemon.com", "last_verified": "2026-12-27"},
+    {"name": "Brent Tonisson", "rank_tier": "A", "highlights": "2026 Worlds Top 4", "source": "pokemon.com", "last_verified": "2026-12-27"},
+    {"name": "Henry Chao", "rank_tier": "A", "highlights": "2026 Worlds Top 4", "source": "pokemon.com", "last_verified": "2026-12-27"},
+    {"name": "Tord Reklev", "rank_tier": "S", "highlights": "2023 LAIC Champion; consistent International/Regional top cuts", "source": "liquipedia.net", "last_verified": "2026-12-27"},
+    {"name": "Azul Garcia Griego", "rank_tier": "A", "highlights": "2022 NAIC Champion", "source": "liquipedia.net", "last_verified": "2026-12-27"},
+    {"name": "Liam Halliburton", "rank_tier": "A", "highlights": "2022 Seniors World Champion; 2026 Masters Worlds 60th", "source": "liquipedia.net", "last_verified": "2026-12-27"}
+  ],
+  "proposed_for_approval": [
+    {"name": "Vinicius Fernandez", "highlights": "2027 LAIC Champion (Nov 2026)"},
+    {"name": "James Kowalski", "highlights": "2026 NAIC Champion (Jun 2026)"},
+    {"name": "Edwyn Mesman", "highlights": "2026 EUIC Champion (Feb 2026)"},
+    {"name": "Riley McKay", "highlights": "2025 Masters World Champion (Aug 2025)"}
+  ],
+  "private_notes_dir": "private_notes/",
+  "tips": []
+}
