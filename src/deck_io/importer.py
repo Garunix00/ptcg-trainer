@@ -92,6 +92,15 @@ def _load_engine_card_names() -> set[str]:
     return names
 
 
+
+def _lookup_pool_category(pool: dict, printing_ids: list[str]) -> str:
+    by_id = pool.get("by_id", {})
+    for pid in printing_ids:
+        rec = by_id.get(pid)
+        if isinstance(rec, dict) and rec.get("category"):
+            return str(rec["category"]).lower()
+    return ""
+
 def check_entries_legality(entries: list[DeckEntry], format_path: Path) -> list[DeckEntry]:
     fmt = json.loads(format_path.read_text(encoding="utf-8-sig"))
     banned = {b.lower() for b in fmt.get("banned_cards", [])}
@@ -118,7 +127,11 @@ def check_entries_legality(entries: list[DeckEntry], format_path: Path) -> list[
         elif is_basic_energy:
             e.catalog_status = "LEGAL (BASIC ENERGY)"
         elif pool_res.catalog_legal:
-            e.catalog_status = "LEGAL (REPRINT)" if pool_res.reason == "REPRINT_SAME_NAME" else "LEGAL"
+            if pool_res.reason == "REPRINT_SAME_NAME":
+                cat = _lookup_pool_category(pool, pool_res.legal_printings)
+                e.catalog_status = "LEGAL (REPRINT)" if "trainer" in cat else "LEGAL (UNMAPPED SET)"
+            else:
+                e.catalog_status = "LEGAL"
         else:
             e.catalog_status = "NOT_IN_POOL"
 
