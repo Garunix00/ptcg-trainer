@@ -1,0 +1,83 @@
+﻿{
+  "format_id": "standard_2026_27",
+  "updated": "2026-12-27",
+  "decks": {
+    "dragapult_ex": {
+      "name": "Dragapult ex",
+      "tier": "S",
+      "meta_share_pct": 17.4,
+      "primary_threats": ["Phantom Dive 60-damage bench spread", "Boss's Orders", "Unfair Stamp", "Munkidori bounce"],
+      "key_matchup_notes": "Struggles vs Crustle and Slowking; edges out Ogerpon Meganium."
+    },
+    "basic_box": {
+      "name": "Basic Box (Mega Kangaskhan ex)",
+      "tier": "S",
+      "meta_share_pct": 8.3,
+      "primary_threats": ["Area Zero wide bench", "Crispin energy acceleration", "Unfair Stamp", "Boss's Orders"],
+      "key_matchup_notes": "Las Vegas Regional winner; favored vs Dragapult ex, struggles vs Crustle."
+    },
+    "n_zoroark_ex": {
+      "name": "N's Zoroark ex",
+      "tier": "A",
+      "meta_share_pct": 6.9,
+      "primary_threats": ["Night Joker toolbox copying", "Pecharunt ex free pivot + poison", "Munkidori", "Boss's Orders"],
+      "key_matchup_notes": "Favored vs Mega Rayquaza ex and edges Dragapult ex; hard losses vs Crustle."
+    },
+    "slowking": {
+      "name": "Slowking",
+      "tier": "A",
+      "meta_share_pct": 6.2,
+      "primary_threats": ["Academy at Night top-decking", "Kyurem spread", "Single-prize trade advantage"],
+      "key_matchup_notes": "Strongest top-deck answer into Dragapult ex and Crustle."
+    },
+    "mega_excadrill_ex": {
+      "name": "Mega Excadrill ex",
+      "tier": "A",
+      "meta_share_pct": 4.5,
+      "primary_threats": ["Metang acceleration", "Genesect ex", "3-prize Mega durability"],
+      "key_matchup_notes": "Crushes Crustle and beats N's Zoroark ex; loses to Dragapult Blaziken."
+    },
+    "crustle": {
+      "name": "Crustle",
+      "tier": "A",
+      "meta_share_pct": 3.2,
+      "primary_threats": ["Anti-ex wall stall", "Forcing non-ex attackers"],
+      "key_matchup_notes": "Severe gatekeeper against Dragapult ex, Basic Box, and N's Zoroark ex."
+    },
+    "ogerpon_meganium": {
+      "name": "Ogerpon Meganium",
+      "tier": "B",
+      "meta_share_pct": 4.9,
+      "primary_threats": ["Explosive Grass energy stacking", "Teal Mask Ogerpon ex draw"],
+      "key_matchup_notes": "Beats Basic Box, Zoroark, and Mega Excadrill; loses to Dragapult ex."
+    },
+    "dragapult_dudunsparce": {
+      "name": "Dragapult Dudunsparce",
+      "tier": "B",
+      "meta_share_pct": 3.7,
+      "primary_threats": ["Consistent Run Away Draw loop", "Phantom Dive spread"],
+      "key_matchup_notes": "Consistency-focused Dragapult variant."
+    },
+    "dragapult_blaziken": {
+      "name": "Dragapult Blaziken",
+      "tier": "B",
+      "meta_share_pct": 2.8,
+      "primary_threats": ["Blaziken ex energy recovery", "Phantom Dive pressure"],
+      "key_matchup_notes": "Strong counter-pick into Mega Excadrill ex."
+    },
+    "mega_rayquaza_ex": {
+      "name": "Mega Rayquaza ex",
+      "tier": "B",
+      "meta_share_pct": 4.2,
+      "primary_threats": ["Area Zero high-damage ceiling", "3-prize burst"],
+      "key_matchup_notes": "High variance; heavily preyed upon by N's Zoroark ex."
+    },
+    "mega_lucario_hariyama": {
+      "name": "Mega Lucario ex / Hariyama (Your Deck)",
+      "tier": "Custom",
+      "meta_share_pct": 0.0,
+      "primary_threats": ["Hariyama Heave-Ho Catcher gust", "Mega Brave 270 + Premium Power Pro", "Aura Jab recycling"],
+      "key_matchup_notes": "3-prize Mega exposure must be carefully managed against Dragapult and Basic Box."
+    }
+  }
+}
