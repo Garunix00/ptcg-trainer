@@ -108,7 +108,7 @@ def check_entries_legality(entries: list[DeckEntry], format_path: Path) -> list[
     for e in entries:
         low = e.name.lower()
         is_basic_energy = _is_basic_energy_name(low)
-        pool_res = check_card(e.name, pool=pool)
+        pool_res = check_card(e.name, pool=pool, set_code=e.set_code, number=e.number)
 
         # 1. Catalog Legality
         if low in unreleased_names:
@@ -159,3 +159,4 @@ def ocr_image_to_entries(image_path: Path) -> tuple[list[DeckEntry], str]:
         return parse_tcglive_text(raw_text), raw_text
     except Exception as exc:
         return [], f"Offline OCR unavailable ({exc}). Paste TCG Live text and confirm every card."
+
