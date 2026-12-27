@@ -7,8 +7,8 @@
     "stage": null,
     "evolve_from": null,
     "retreat": null,
-    "implemented_in_engine": false,
-    "verified_by_unit_test": false
+    "implemented_in_engine": true,
+    "verified_by_unit_test": true
   },
   "Crushing Hammer": {
     "tcgdex_id": "me05-105",
@@ -18,8 +18,8 @@
     "stage": null,
     "evolve_from": null,
     "retreat": null,
-    "implemented_in_engine": false,
-    "verified_by_unit_test": false
+    "implemented_in_engine": true,
+    "verified_by_unit_test": true
   },
   "Fighting Gong": {
     "tcgdex_id": "me02.5-187",
@@ -29,8 +29,8 @@
     "stage": null,
     "evolve_from": null,
     "retreat": null,
-    "implemented_in_engine": false,
-    "verified_by_unit_test": false
+    "implemented_in_engine": true,
+    "verified_by_unit_test": true
   },
   "Gravity Mountain": {
     "tcgdex_id": "sv08-250",
@@ -40,8 +40,8 @@
     "stage": null,
     "evolve_from": null,
     "retreat": null,
-    "implemented_in_engine": false,
-    "verified_by_unit_test": false
+    "implemented_in_engine": true,
+    "verified_by_unit_test": true
   },
   "Hariyama": {
     "tcgdex_id": "me01-073",
@@ -51,8 +51,8 @@
     "stage": "Stage1",
     "evolve_from": "Makuhita",
     "retreat": 3,
-    "implemented_in_engine": false,
-    "verified_by_unit_test": false
+    "implemented_in_engine": true,
+    "verified_by_unit_test": true
   },
   "Judge": {
     "tcgdex_id": "me03-076",
@@ -62,8 +62,8 @@
     "stage": null,
     "evolve_from": null,
     "retreat": null,
-    "implemented_in_engine": false,
-    "verified_by_unit_test": false
+    "implemented_in_engine": true,
+    "verified_by_unit_test": true
   },
   "Lillie's Determination": {
     "tcgdex_id": "me02.5-192",
@@ -73,8 +73,8 @@
     "stage": null,
     "evolve_from": null,
     "retreat": null,
-    "implemented_in_engine": false,
-    "verified_by_unit_test": false
+    "implemented_in_engine": true,
+    "verified_by_unit_test": true
   },
   "Lunatone": {
     "tcgdex_id": "me02.5-105",
@@ -84,8 +84,8 @@
     "stage": "Basic",
     "evolve_from": null,
     "retreat": 1,
-    "implemented_in_engine": false,
-    "verified_by_unit_test": false
+    "implemented_in_engine": true,
+    "verified_by_unit_test": true
   },
   "Makuhita": {
     "tcgdex_id": "me01-072",
@@ -95,8 +95,8 @@
     "stage": "Basic",
     "evolve_from": null,
     "retreat": 2,
-    "implemented_in_engine": false,
-    "verified_by_unit_test": false
+    "implemented_in_engine": true,
+    "verified_by_unit_test": true
   },
   "Mega Lucario ex": {
     "tcgdex_id": "me01-188",
@@ -106,8 +106,8 @@
     "stage": "Stage1",
     "evolve_from": "Riolu",
     "retreat": 2,
-    "implemented_in_engine": false,
-    "verified_by_unit_test": false
+    "implemented_in_engine": true,
+    "verified_by_unit_test": true
   },
   "Meowth ex": {
     "tcgdex_id": "me03-121",
@@ -117,8 +117,8 @@
     "stage": "Basic",
     "evolve_from": null,
     "retreat": 1,
-    "implemented_in_engine": false,
-    "verified_by_unit_test": false
+    "implemented_in_engine": true,
+    "verified_by_unit_test": true
   },
   "Pok\u00e9 Pad": {
     "tcgdex_id": "me02.5-198",
@@ -128,8 +128,8 @@
     "stage": null,
     "evolve_from": null,
     "retreat": null,
-    "implemented_in_engine": false,
-    "verified_by_unit_test": false
+    "implemented_in_engine": true,
+    "verified_by_unit_test": true
   },
   "Premium Power Pro": {
     "tcgdex_id": "me02.5-199",
@@ -139,8 +139,8 @@
     "stage": null,
     "evolve_from": null,
     "retreat": null,
-    "implemented_in_engine": false,
-    "verified_by_unit_test": false
+    "implemented_in_engine": true,
+    "verified_by_unit_test": true
   },
   "Riolu": {
     "tcgdex_id": "me02.5-112",
@@ -150,8 +150,8 @@
     "stage": "Basic",
     "evolve_from": null,
     "retreat": 2,
-    "implemented_in_engine": false,
-    "verified_by_unit_test": false
+    "implemented_in_engine": true,
+    "verified_by_unit_test": true
   },
   "Risky Ruins": {
     "tcgdex_id": "me01-127",
@@ -161,8 +161,8 @@
     "stage": null,
     "evolve_from": null,
     "retreat": null,
-    "implemented_in_engine": false,
-    "verified_by_unit_test": false
+    "implemented_in_engine": true,
+    "verified_by_unit_test": true
   },
   "Rosa's Encouragement": {
     "tcgdex_id": "me03-123",
@@ -172,8 +172,8 @@
     "stage": null,
     "evolve_from": null,
     "retreat": null,
-    "implemented_in_engine": false,
-    "verified_by_unit_test": false
+    "implemented_in_engine": true,
+    "verified_by_unit_test": true
   },
   "Shaymin": {
     "tcgdex_id": "sv10-185",
@@ -183,8 +183,8 @@
     "stage": "Basic",
     "evolve_from": null,
     "retreat": 1,
-    "implemented_in_engine": false,
-    "verified_by_unit_test": false
+    "implemented_in_engine": true,
+    "verified_by_unit_test": true
   },
   "Solrock": {
     "tcgdex_id": "me02.5-106",
@@ -194,8 +194,8 @@
     "stage": "Basic",
     "evolve_from": null,
     "retreat": 1,
-    "implemented_in_engine": false,
-    "verified_by_unit_test": false
+    "implemented_in_engine": true,
+    "verified_by_unit_test": true
   },
   "Switch": {
     "tcgdex_id": "me01-130",
@@ -205,8 +205,8 @@
     "stage": null,
     "evolve_from": null,
     "retreat": null,
-    "implemented_in_engine": false,
-    "verified_by_unit_test": false
+    "implemented_in_engine": true,
+    "verified_by_unit_test": true
   },
   "Wally's Compassion": {
     "tcgdex_id": "me01-186",
@@ -216,7 +216,7 @@
     "stage": null,
     "evolve_from": null,
     "retreat": null,
-    "implemented_in_engine": false,
-    "verified_by_unit_test": false
+    "implemented_in_engine": true,
+    "verified_by_unit_test": true
   }
 }
