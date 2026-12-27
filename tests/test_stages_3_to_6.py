@@ -9,8 +9,7 @@ if str(ROOT) not in sys.path:
 from src.ai.evaluator import ValueWeights
 from src.ai.search import CandidateAction, select_best_action
 from src.coach.drills import expand_deck, run_opening_hand_drill
-from src.deck_io.importer import DeckEntry, check_entries_legality, parse_tcglive_text
-from src.deck_io.storage import save_confirmed_deck
+from src.deck_io.importer import check_entries_legality, parse_tcglive_text
 
 
 def test_importer_and_legality_gates() -> None:
@@ -20,7 +19,15 @@ def test_importer_and_legality_gates() -> None:
         ROOT / "config" / "formats" / "standard_2026_27.json",
     )
     assert len(entries) == 2
-    assert all(e.status != "LEGAL" for e in entries)
+
+    by_name = {e.name: e for e in entries}
+    assert by_name["Dreepy"].catalog_status.startswith("LEGAL")
+    assert by_name["Dreepy"].engine_status != "VERIFIED"
+    assert by_name["Dreepy"].status != "LEGAL"
+
+    assert by_name["Mega Lucario ex"].catalog_status.startswith("LEGAL")
+    assert by_name["Mega Lucario ex"].engine_status == "VERIFIED"
+    assert by_name["Mega Lucario ex"].status == "LEGAL"
 
 
 def test_stage4_meta_registry_has_11_entries() -> None:

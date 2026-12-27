@@ -12,6 +12,7 @@ if str(ROOT) not in sys.path:
 if str(ROOT / "external" / "ptcg-engine" / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "external" / "ptcg-engine" / "src"))
 
+from src.cards.legal_pool import check_card, load_legal_pool
 from src.cards.registry_bridge import REPRINT_ALIASES
 
 
@@ -22,7 +23,9 @@ class DeckEntry:
     set_code: str = ""
     number: str = ""
     confirmed: bool = False
-    status: str = "PENDING"  # LEGAL | ENGINE_UNVERIFIED | UNVERIFIED | UNRELEASED | ROTATED | BANNED
+    catalog_status: str = "NOT_IN_POOL"  # LEGAL | LEGAL (REPRINT) | UNRELEASED | BANNED | NOT_IN_POOL
+    engine_status: str = "NOT_IMPLEMENTED"  # VERIFIED | SPEC_ONLY | ENGINE_UNVERIFIED | NOT_IMPLEMENTED
+    status: str = "PENDING"  # Combined summary status for backwards compatibility
 
 
 LINE_RE = re.compile(r"^(\d+)\s+(.+?)(?:\s+([A-Z0-9]{2,5})\s+([0-9A-Za-z]+))?$")
@@ -36,7 +39,16 @@ def parse_tcglive_text(text: str) -> list[DeckEntry]:
             continue
         m = LINE_RE.match(line)
         if not m:
-            entries.append(DeckEntry(qty=0, name=line, confirmed=False, status="UNVERIFIED"))
+            entries.append(
+                DeckEntry(
+                    qty=0,
+                    name=line,
+                    confirmed=False,
+                    catalog_status="NOT_IN_POOL",
+                    engine_status="NOT_IMPLEMENTED",
+                    status="UNVERIFIED",
+                )
+            )
             continue
         qty = int(m.group(1))
         name = m.group(2).strip()
@@ -67,7 +79,6 @@ def _load_engine_card_names() -> set[str]:
 
 def check_entries_legality(entries: list[DeckEntry], format_path: Path) -> list[DeckEntry]:
     fmt = json.loads(format_path.read_text(encoding="utf-8-sig"))
-    legal_marks = set(fmt.get("legal_regulation_marks", []))
     banned = {b.lower() for b in fmt.get("banned_cards", [])}
 
     unreleased_path = ROOT / "config" / "formats" / "unreleased_flowing_fists.json"
@@ -76,37 +87,47 @@ def check_entries_legality(entries: list[DeckEntry], format_path: Path) -> list[
         u_data = json.loads(unreleased_path.read_text(encoding="utf-8-sig"))
         unreleased_names = {c["name"].lower() for c in u_data.get("cards", [])}
 
-    manifest_path = ROOT / "src" / "cards" / "stage2_manifest.json"
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else {}
-    manifest_lower = {k.lower(): v for k, v in manifest.items()}
-
+    pool = load_legal_pool()
     engine_names = _load_engine_card_names()
+    basic_energy_types = {"fire", "psychic", "darkness", "fighting", "water", "lightning", "grass", "metal"}
 
     for e in entries:
         low = e.name.lower()
         normalized_energy = low.replace("basic ", "").replace(" energy", "")
+        is_basic_energy = low.startswith("basic ") and low.endswith(" energy") and normalized_energy in basic_energy_types
 
+        pool_res = check_card(e.name, pool=pool)
+
+        # 1. Catalog Legality (separate from engine readiness)
         if low in unreleased_names:
-            e.status = "UNRELEASED"
+            e.catalog_status = "UNRELEASED"
         elif low in banned:
-            e.status = "BANNED"
-        elif low in manifest_lower:
-            rec = manifest_lower[low]
-            mark = rec.get("regulation_mark")
-            if mark and mark not in legal_marks:
-                e.status = "ROTATED"
-            elif rec.get("verified_by_unit_test"):
-                e.status = "LEGAL"
-            else:
-                e.status = "ENGINE_UNVERIFIED"
-        elif (
-            low in engine_names
-            or any(low in k for k in engine_names)
-            or (low.startswith("basic ") and low.endswith(" energy") and normalized_energy in {"fire", "psychic", "darkness", "fighting", "water", "lightning", "grass", "metal"})
-        ):
+            e.catalog_status = "BANNED"
+        elif is_basic_energy:
+            e.catalog_status = "LEGAL (BASIC ENERGY)"
+        elif pool_res.catalog_legal:
+            e.catalog_status = "LEGAL (REPRINT)" if pool_res.reason == "REPRINT_SAME_NAME" else "LEGAL"
+        else:
+            e.catalog_status = "NOT_IN_POOL"
+
+        # 2. Engine Status (separate from catalog legality)
+        if pool_res.engine_status in ("VERIFIED", "SPEC_ONLY"):
+            e.engine_status = pool_res.engine_status
+        elif low in engine_names or any(low in k for k in engine_names) or is_basic_energy:
+            e.engine_status = "ENGINE_UNVERIFIED"
+        else:
+            e.engine_status = "NOT_IMPLEMENTED"
+
+        # 3. Backwards-compatible summary status
+        if e.catalog_status in ("UNRELEASED", "BANNED"):
+            e.status = e.catalog_status
+        elif e.engine_status == "VERIFIED" and e.catalog_status.startswith("LEGAL"):
+            e.status = "LEGAL"
+        elif e.engine_status in ("SPEC_ONLY", "ENGINE_UNVERIFIED"):
             e.status = "ENGINE_UNVERIFIED"
         else:
             e.status = "UNVERIFIED"
+
     return entries
 
 

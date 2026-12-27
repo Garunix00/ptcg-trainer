@@ -37,6 +37,8 @@ def _render_review_form(entries: list, heading: str, raw_text: str | None = None
         safe_name = html.escape(e.name, quote=True)
         safe_set = html.escape(e.set_code, quote=True)
         safe_num = html.escape(e.number, quote=True)
+        safe_cat = html.escape(e.catalog_status, quote=True)
+        safe_eng = html.escape(e.engine_status, quote=True)
         safe_status = html.escape(e.status, quote=True)
         rows.append(
             f"<tr>"
@@ -46,13 +48,15 @@ def _render_review_form(entries: list, heading: str, raw_text: str | None = None
             f"<td>{safe_set} {safe_num}"
             f"<input type='hidden' name='set_{idx}' value='{safe_set}'/>"
             f"<input type='hidden' name='num_{idx}' value='{safe_num}'/></td>"
-            f"<td><b>{safe_status}</b><input type='hidden' name='status_{idx}' value='{safe_status}'/></td>"
+            f"<td><b>{safe_cat}</b><input type='hidden' name='catalog_status_{idx}' value='{safe_cat}'/></td>"
+            f"<td><b>{safe_eng}</b><input type='hidden' name='engine_status_{idx}' value='{safe_eng}'/>"
+            f"<input type='hidden' name='status_{idx}' value='{safe_status}'/></td>"
             f"</tr>"
         )
     raw_block = f"<pre>{html.escape(raw_text)}</pre>" if raw_text else ""
-    table_rows = "".join(rows) or "<tr><td colspan='5'>No cards parsed.</td></tr>"
+    table_rows = "".join(rows) or "<tr><td colspan='6'>No cards parsed.</td></tr>"
     return f"""
-    <html><body style="font-family:sans-serif;max-width:860px;margin:24px auto;">
+    <html><body style="font-family:sans-serif;max-width:960px;margin:24px auto;">
       <h3>{html.escape(heading)}</h3>
       {raw_block}
       <form action="/confirm-deck" method="post">
@@ -65,7 +69,14 @@ def _render_review_form(entries: list, heading: str, raw_text: str | None = None
         <button type="button" onclick="document.querySelectorAll('input[name=confirm]').forEach(c => c.checked = false)">Clear All</button>
         <br/><br/>
         <table border="1" cellpadding="6" cellspacing="0">
-          <tr><th>OK</th><th>Qty</th><th>Card</th><th>Set/Num</th><th>Status</th></tr>
+          <tr>
+            <th>OK</th>
+            <th>Qty</th>
+            <th>Card</th>
+            <th>Set/Num</th>
+            <th>Catalog Legality</th>
+            <th>Engine Status</th>
+          </tr>
           {table_rows}
         </table>
         <br/>
@@ -166,6 +177,8 @@ async def confirm_deck(request: Request) -> str:
                 "name": str(form.get(f"name_{idx}", "")),
                 "set_code": str(form.get(f"set_{idx}", "")),
                 "number": str(form.get(f"num_{idx}", "")),
+                "catalog_status": str(form.get(f"catalog_status_{idx}", "NOT_IN_POOL")),
+                "engine_status": str(form.get(f"engine_status_{idx}", "NOT_IMPLEMENTED")),
                 "status": str(form.get(f"status_{idx}", "UNVERIFIED")),
                 "confirmed": True,
             }
