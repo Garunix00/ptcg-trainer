@@ -1,0 +1,61 @@
+﻿{
+  "dragapult_ex_las_vegas": {
+    "archetype": "Dragapult ex",
+    "reference": "Las Vegas Regional, Dec 3, 2026 (7th place shell)",
+    "cards": [
+      ["4", "Dreepy", "TWM", "128"],
+      ["4", "Drakloak", "TWM", "129"],
+      ["3", "Dragapult ex", "TWM", "130"],
+      ["1", "Dunsparce", "TEF", "128"],
+      ["1", "Dudunsparce", "TEF", "129"],
+      ["2", "Budew", "ASC", "16"],
+      ["2", "Munkidori", "TWM", "95"],
+      ["1", "Fezandipiti ex", "ASC", "142"],
+      ["1", "Meowth ex", "POR", "62"],
+      ["1", "Shaymin", "DRI", "10"],
+      ["4", "Lillie's Determination", "MEG", "119"],
+      ["3", "Boss's Orders", "MEG", "114"],
+      ["2", "Crispin", "SCR", "133"],
+      ["1", "Rosa's Encouragement", "POR", "84"],
+      ["1", "Judge", "POR", "76"],
+      ["4", "Buddy-Buddy Poffin", "TEF", "144"],
+      ["4", "Poké Pad", "POR", "81"],
+      ["3", "Ultra Ball", "MEG", "131"],
+      ["3", "Night Stretcher", "ASC", "196"],
+      ["4", "Crushing Hammer", "POR", "71"],
+      ["1", "Unfair Stamp", "TWM", "165"],
+      ["2", "Risky Ruins", "MEG", "127"],
+      ["3", "Basic Fire Energy", "MEE", "10"],
+      ["3", "Basic Psychic Energy", "MEE", "13"],
+      ["2", "Basic Darkness Energy", "MEE", "15"]
+    ]
+  },
+  "mega_lucario_hariyama_las_vegas": {
+    "archetype": "Mega Lucario ex / Hariyama",
+    "reference": "Las Vegas Regional, Dec 3, 2026 (46th place shell)",
+    "cards": [
+      ["3", "Riolu", "ASC", "112"],
+      ["3", "Mega Lucario ex", "MEG", "77"],
+      ["2", "Makuhita", "MEG", "72"],
+      ["2", "Hariyama", "MEG", "73"],
+      ["3", "Solrock", "MEG", "75"],
+      ["2", "Lunatone", "MEG", "74"],
+      ["1", "Meowth ex", "POR", "62"],
+      ["1", "Shaymin", "DRI", "10"],
+      ["4", "Lillie's Determination", "MEG", "119"],
+      ["2", "Boss's Orders", "MEG", "114"],
+      ["2", "Judge", "SVI", "176"],
+      ["1", "Wally's Compassion", "MEG", "132"],
+      ["4", "Fighting Gong", "MEG", "116"],
+      ["4", "Poké Pad", "POR", "81"],
+      ["4", "Ultra Ball", "MEG", "131"],
+      ["4", "Premium Power Pro", "MEG", "124"],
+      ["1", "Night Stretcher", "SFA", "61"],
+      ["1", "Switch", "MEG", "130"],
+      ["1", "Secret Box", "TWM", "163"],
+      ["3", "Air Balloon", "ASC", "181"],
+      ["2", "Gravity Mountain", "SSP", "177"],
+      ["10", "Basic Fighting Energy", "MEE", "14"]
+    ]
+  }
+}

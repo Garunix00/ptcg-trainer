@@ -1,0 +1,9 @@
+﻿{
+  "format_id": "forecast_post_h_2027",
+  "name": "Post-H Rotation Preview (I-J FORECAST)",
+  "status": "FORECAST",
+  "legal_regulation_marks": ["I", "J"],
+  "effective_date": "TBD (projected April 2027)",
+  "notes": "FORECAST ONLY until officially announced by TPCi. Projects Regulation Mark H (including Dragapult ex) rotating out.",
+  "banned_cards": []
+}

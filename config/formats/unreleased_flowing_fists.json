@@ -1,0 +1,13 @@
+﻿{
+  "overlay_id": "unreleased_flowing_fists",
+  "set_name": "Mega Evolution: Flowing Fists",
+  "status": "UNRELEASED",
+  "projected_legal_date": "2027-02-06",
+  "source": "Official English early reveals",
+  "cards": [
+    { "name": "Mega Lucario Z ex", "number": "058/080", "regulationMark": "J", "legal_in_tournament": false },
+    { "name": "Mega Absol Z ex", "number": "031/080", "regulationMark": "J", "legal_in_tournament": false },
+    { "name": "Mega Garchomp Z ex", "number": "068/080", "regulationMark": "J", "legal_in_tournament": false },
+    { "name": "Mega Glimmora ex", "number": "055/080", "regulationMark": "J", "legal_in_tournament": false }
+  ]
+}
