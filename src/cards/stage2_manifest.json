@@ -7,8 +7,8 @@
     "stage": null,
     "evolve_from": null,
     "retreat": null,
-    "implemented_in_engine": false,
-    "verified_by_unit_test": false,
+    "implemented_in_engine": true,
+    "verified_by_unit_test": true,
     "spec_unit_tested": true
   },
   "Crushing Hammer": {
@@ -31,8 +31,8 @@
     "stage": null,
     "evolve_from": null,
     "retreat": null,
-    "implemented_in_engine": false,
-    "verified_by_unit_test": false,
+    "implemented_in_engine": true,
+    "verified_by_unit_test": true,
     "spec_unit_tested": true
   },
   "Gravity Mountain": {
@@ -43,8 +43,8 @@
     "stage": null,
     "evolve_from": null,
     "retreat": null,
-    "implemented_in_engine": false,
-    "verified_by_unit_test": false,
+    "implemented_in_engine": true,
+    "verified_by_unit_test": true,
     "spec_unit_tested": true
   },
   "Hariyama": {
@@ -55,8 +55,8 @@
     "stage": "Stage1",
     "evolve_from": "Makuhita",
     "retreat": 3,
-    "implemented_in_engine": false,
-    "verified_by_unit_test": false,
+    "implemented_in_engine": true,
+    "verified_by_unit_test": true,
     "spec_unit_tested": true
   },
   "Judge": {
@@ -91,8 +91,8 @@
     "stage": "Basic",
     "evolve_from": null,
     "retreat": 1,
-    "implemented_in_engine": false,
-    "verified_by_unit_test": false,
+    "implemented_in_engine": true,
+    "verified_by_unit_test": true,
     "spec_unit_tested": true
   },
   "Makuhita": {
@@ -103,8 +103,8 @@
     "stage": "Basic",
     "evolve_from": null,
     "retreat": 2,
-    "implemented_in_engine": false,
-    "verified_by_unit_test": false,
+    "implemented_in_engine": true,
+    "verified_by_unit_test": true,
     "spec_unit_tested": true
   },
   "Mega Lucario ex": {
@@ -115,8 +115,8 @@
     "stage": "Stage1",
     "evolve_from": "Riolu",
     "retreat": 2,
-    "implemented_in_engine": false,
-    "verified_by_unit_test": false,
+    "implemented_in_engine": true,
+    "verified_by_unit_test": true,
     "spec_unit_tested": true
   },
   "Meowth ex": {
@@ -151,8 +151,8 @@
     "stage": null,
     "evolve_from": null,
     "retreat": null,
-    "implemented_in_engine": false,
-    "verified_by_unit_test": false,
+    "implemented_in_engine": true,
+    "verified_by_unit_test": true,
     "spec_unit_tested": true
   },
   "Riolu": {
@@ -163,8 +163,8 @@
     "stage": "Basic",
     "evolve_from": null,
     "retreat": 2,
-    "implemented_in_engine": false,
-    "verified_by_unit_test": false,
+    "implemented_in_engine": true,
+    "verified_by_unit_test": true,
     "spec_unit_tested": true
   },
   "Risky Ruins": {
@@ -211,8 +211,8 @@
     "stage": "Basic",
     "evolve_from": null,
     "retreat": 1,
-    "implemented_in_engine": false,
-    "verified_by_unit_test": false,
+    "implemented_in_engine": true,
+    "verified_by_unit_test": true,
     "spec_unit_tested": true
   },
   "Switch": {
@@ -235,8 +235,8 @@
     "stage": null,
     "evolve_from": null,
     "retreat": null,
-    "implemented_in_engine": false,
-    "verified_by_unit_test": false,
+    "implemented_in_engine": true,
+    "verified_by_unit_test": true,
     "spec_unit_tested": true
   }
 }

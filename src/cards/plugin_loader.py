@@ -8,11 +8,13 @@ ENGINE_SRC = ROOT / "external" / "ptcg-engine" / "src"
 if str(ENGINE_SRC) not in sys.path:
     sys.path.insert(0, str(ENGINE_SRC))
 
+import ptcg.core.ability_handler as ptcg_ability_handler
 import ptcg.core.reducer as ptcg_reducer
 import ptcg.utils.utils as ptcg_utils
+from ptcg.core.action import AttackAction
 from ptcg.core.card import Card, PokemonCard
 from ptcg.core.card_registry import CardList, _CardMeta, _normalize_name, registry
-from ptcg.core.enums import CardPosition, PokemonPosition
+from ptcg.core.enums import CardPosition, CardType, PokemonPosition, Stage
 
 _REGISTERED = False
 _HOOKS_INSTALLED = False
@@ -29,19 +31,48 @@ def _trigger_bench_entry_stadiums(card: object, state) -> None:
             hook(card, state)
 
 
+def _clear_active_only_effects(pokemon: object) -> None:
+    if hasattr(pokemon, "_locked_attack_name"):
+        pokemon._locked_attack_name = None
+    if hasattr(pokemon, "_locked_attack_turn"):
+        pokemon._locked_attack_turn = None
+
+
 def _install_engine_hooks() -> None:
-    """Install clone-safe runtime hooks (e.g., bench-entry stadiums like Risky Ruins)."""
+    """Install clone-safe runtime hooks for Stage 2 mechanics without editing external/ptcg-engine."""
     global _HOOKS_INSTALLED
     if _HOOKS_INSTALLED:
         return
 
+    from src.cards.engine_cards.stage2_batch3 import (
+        apply_gravity_mountain_to_pokemon,
+        pokemon_max_hp,
+    )
+
     orig_play_pokemon = ptcg_reducer.reduce_play_pokemon_action
+    orig_evolve_pokemon = ptcg_reducer.reduce_evolve_pokemon_action
     orig_move_cards = ptcg_utils.move_cards
+    orig_retreat_cost = ptcg_utils.get_effective_retreat_cost
+    orig_trigger_attack = ptcg_ability_handler.trigger_attack_abilities
+    orig_next_turn = ptcg_utils.next_turn
+    orig_switch_pokemon = ptcg_utils.switch_pokemon
+    orig_move_pokemon = ptcg_utils.move_pokemon
 
     def wrapped_play_pokemon(action, state):
         orig_play_pokemon(action, state)
         if action.position == PokemonPosition.BENCH:
             _trigger_bench_entry_stadiums(action.source, state)
+
+    def wrapped_evolve_pokemon(action, state):
+        evolving = action.target
+        evolved = action.source
+        damage_taken = max(0, pokemon_max_hp(evolving) - evolving.hp)
+        orig_evolve_pokemon(action, state)
+        _clear_active_only_effects(evolved)
+        evolved.max_hp = pokemon_max_hp(evolved)
+        evolved.hp = max(0, evolved.max_hp - damage_taken)
+        if any(getattr(s, "reduces_stage2_hp", 0) > 0 for s in getattr(state, "stadium", [])):
+            apply_gravity_mountain_to_pokemon(evolved)
 
     def wrapped_move_cards(cards, source_pos, target_pos, state):
         orig_move_cards(cards, source_pos, target_pos, state)
@@ -54,19 +85,74 @@ def _install_engine_hooks() -> None:
             for card in moved:
                 _trigger_bench_entry_stadiums(card, state)
 
-    ptcg_reducer.reduce_play_pokemon_action = wrapped_play_pokemon
-    ptcg_utils.move_cards = wrapped_move_cards
+    def wrapped_retreat_cost(pokemon, state):
+        cost = list(orig_retreat_cost(pokemon, state))
+        if not cost or ptcg_utils.is_tools_suppressed(state):
+            return cost
+        reduction = 0
+        for att in getattr(pokemon, "attachment", []):
+            reduction += int(getattr(att, "retreat_reduction", 0))
+        if reduction <= 0:
+            return cost
+        return cost[reduction:] if reduction < len(cost) else []
 
-    # Propagate hooks to any already-imported ptcg card modules that bound them directly
+    def wrapped_trigger_attack(action, state):
+        orig_trigger_attack(action, state)
+        if (
+            isinstance(action, AttackAction)
+            and getattr(action.source, "cardType", None) == CardType.FIGHTING
+            and action.target in ptcg_utils.opponent_active(state)
+            and action.attack.damage > 0
+        ):
+            bonus = int(getattr(ptcg_utils.current_player(state), "fighting_damage_bonus", 0))
+            if bonus > 0:
+                action.attack.damage += bonus
+
+    def wrapped_next_turn(state):
+        player = ptcg_utils.current_player(state)
+        player.fighting_damage_bonus = 0
+        orig_next_turn(state)
+
+    def wrapped_switch_pokemon(pokemon1, pokemon2, player):
+        orig_switch_pokemon(pokemon1, pokemon2, player)
+        if pokemon1.position == PokemonPosition.BENCH:
+            _clear_active_only_effects(pokemon1)
+        if pokemon2.position == PokemonPosition.BENCH:
+            _clear_active_only_effects(pokemon2)
+
+    def wrapped_move_pokemon(player, pokemon):
+        orig_move_pokemon(player, pokemon)
+        mon = pokemon[0] if isinstance(pokemon, list) else pokemon
+        if getattr(mon, "position", None) == PokemonPosition.BENCH:
+            _clear_active_only_effects(mon)
+
+    ptcg_reducer.reduce_play_pokemon_action = wrapped_play_pokemon
+    ptcg_reducer.reduce_evolve_pokemon_action = wrapped_evolve_pokemon
+    ptcg_utils.move_cards = wrapped_move_cards
+    ptcg_utils.get_effective_retreat_cost = wrapped_retreat_cost
+    ptcg_ability_handler.trigger_attack_abilities = wrapped_trigger_attack
+    ptcg_utils.next_turn = wrapped_next_turn
+    ptcg_utils.switch_pokemon = wrapped_switch_pokemon
+    ptcg_utils.move_pokemon = wrapped_move_pokemon
+
+    replacements = [
+        ("reduce_play_pokemon_action", orig_play_pokemon, wrapped_play_pokemon),
+        ("reduce_evolve_pokemon_action", orig_evolve_pokemon, wrapped_evolve_pokemon),
+        ("move_cards", orig_move_cards, wrapped_move_cards),
+        ("get_effective_retreat_cost", orig_retreat_cost, wrapped_retreat_cost),
+        ("trigger_attack_abilities", orig_trigger_attack, wrapped_trigger_attack),
+        ("next_turn", orig_next_turn, wrapped_next_turn),
+        ("switch_pokemon", orig_switch_pokemon, wrapped_switch_pokemon),
+        ("move_pokemon", orig_move_pokemon, wrapped_move_pokemon),
+    ]
     for mod_name, mod in list(sys.modules.items()):
         if mod is None:
             continue
         if not (mod_name.startswith("ptcg.") or mod_name.startswith("src.cards.engine_cards.")):
             continue
-        if getattr(mod, "reduce_play_pokemon_action", None) is orig_play_pokemon:
-            setattr(mod, "reduce_play_pokemon_action", wrapped_play_pokemon)
-        if getattr(mod, "move_cards", None) is orig_move_cards:
-            setattr(mod, "move_cards", wrapped_move_cards)
+        for attr, orig_fn, wrapped_fn in replacements:
+            if getattr(mod, attr, None) is orig_fn:
+                setattr(mod, attr, wrapped_fn)
 
     _HOOKS_INSTALLED = True
 
@@ -120,6 +206,19 @@ def register_trainer_cards(force: bool = False) -> None:
         POR081PokePad,
         POR084RosasEncouragement,
     )
+    from src.cards.engine_cards.stage2_batch3 import (
+        ASC112Riolu,
+        ASC181AirBalloon,
+        MEG072Makuhita,
+        MEG073Hariyama,
+        MEG074Lunatone,
+        MEG075Solrock,
+        MEG077MegaLucarioEX,
+        MEG116FightingGong,
+        MEG124PremiumPowerPro,
+        MEG132WallysCompassion,
+        SSP177GravityMountain,
+    )
     from src.cards.engine_cards.stage2_overrides import (
         SCR133CrispinFixed,
         SFA092FezandipitiEXFixed,
@@ -131,8 +230,8 @@ def register_trainer_cards(force: bool = False) -> None:
         TWM200DragapultEXFixed,
     )
 
-    # 1. Register Batch 1 bug-fixed overrides + Batch 2 new cards
     for cls in (
+        # Batch 1 overrides
         TWM200DragapultEXFixed,
         TWM095MunkidoriFixed,
         TEF129DudunsparceFixed,
@@ -141,6 +240,7 @@ def register_trainer_cards(force: bool = False) -> None:
         SCR133CrispinFixed,
         TWM165UnfairStampFixed,
         TEF144BuddyBuddyPoffinFixed,
+        # Batch 2 cards
         POR062MeowthEX,
         DRI010Shaymin,
         POR084RosasEncouragement,
@@ -148,10 +248,21 @@ def register_trainer_cards(force: bool = False) -> None:
         POR081PokePad,
         POR071CrushingHammer,
         MEG127RiskyRuins,
+        # Batch 3 cards
+        ASC112Riolu,
+        MEG077MegaLucarioEX,
+        MEG072Makuhita,
+        MEG073Hariyama,
+        MEG075Solrock,
+        MEG074Lunatone,
+        MEG132WallysCompassion,
+        MEG116FightingGong,
+        MEG124PremiumPowerPro,
+        ASC181AirBalloon,
+        SSP177GravityMountain,
     ):
         _register_class(cls)
 
-    # 2. Register confirmed same-text H/I/J printing aliases
     alias_specs = [
         ("TWM-200", "TWM", "130"),   # Dragapult ex
         ("PRE-004", "ASC", "016"),   # Budew
@@ -161,15 +272,24 @@ def register_trainer_cards(force: bool = False) -> None:
         ("DRI-010", "DRI", "185"),   # Shaymin IR
         ("POR-084", "POR", "123"),   # Rosa's Encouragement SIR
         ("POR-076", "SVI", "176"),   # Judge
-        ("POR-081", "ASC", "198"),   # Pok? Pad
+        ("POR-081", "ASC", "198"),   # Poke Pad
         ("POR-071", "SVI", "168"),   # Crushing Hammer
+        ("ASC-112", "MEG", "076"),   # Riolu
+        ("MEG-077", "MEG", "160"),   # Mega Lucario ex UR
+        ("MEG-077", "MEG", "179"),   # Mega Lucario ex SIR
+        ("MEG-077", "MEG", "188"),   # Mega Lucario ex MUR
+        ("MEG-075", "ASC", "106"),   # Solrock
+        ("MEG-074", "ASC", "105"),   # Lunatone
+        ("MEG-132", "MEG", "186"),   # Wally's Compassion SIR
+        ("MEG-116", "ASC", "187"),   # Fighting Gong
+        ("MEG-124", "ASC", "199"),   # Premium Power Pro
+        ("SSP-177", "SSP", "250"),   # Gravity Mountain Gold
     ]
     for base_id, alias_set, alias_num in alias_specs:
         base_cls = registry.get(base_id)
         if base_cls is not None:
             _register_class(_make_printing_alias(base_cls, alias_set, alias_num))
 
-    # 3. Install runtime hooks after all card modules are loaded
     _install_engine_hooks()
 
     if hasattr(CardList, "_cached"):

@@ -16,6 +16,7 @@ def test_importer_truthful_engine_status_and_no_substring_bugs() -> None:
     raw = (
         "4 Dreepy TWM 128\n"
         "3 Mega Lucario ex MEG 77\n"
+        "4 N's Zoroark ex JTG 98\n"
         "4 Crispin SCR 133\n"
         "1 Switch MEG 130\n"
         "1 Fake Switch Card MEG 999"
@@ -26,16 +27,19 @@ def test_importer_truthful_engine_status_and_no_substring_bugs() -> None:
     )
     by_name = {e.name: e for e in entries}
 
-    # Audited and covered by direct engine-state tests in Batch 1 -> ENGINE_VERIFIED
+    # Audited and covered by direct engine-state tests -> ENGINE_VERIFIED
     assert by_name["Dreepy"].catalog_status == "LEGAL"
     assert by_name["Dreepy"].engine_status == "ENGINE_VERIFIED"
+    assert by_name["Mega Lucario ex"].catalog_status == "LEGAL"
+    assert by_name["Mega Lucario ex"].engine_status == "ENGINE_VERIFIED"
+    assert by_name["Mega Lucario ex"].is_playable is True
     assert by_name["Crispin"].engine_status == "ENGINE_VERIFIED"
     assert by_name["Switch"].engine_status == "ENGINE_VERIFIED"
 
     # Standalone helper spec only, not yet a real ptcg-engine class -> SPEC_ONLY
-    assert by_name["Mega Lucario ex"].catalog_status == "LEGAL"
-    assert by_name["Mega Lucario ex"].engine_status == "SPEC_ONLY"
-    assert by_name["Mega Lucario ex"].is_playable is False
+    assert by_name["N's Zoroark ex"].catalog_status == "LEGAL"
+    assert by_name["N's Zoroark ex"].engine_status == "SPEC_ONLY"
+    assert by_name["N's Zoroark ex"].is_playable is False
 
     # Substring bug regression check: must NOT match Switch or Switch Cart
     assert by_name["Fake Switch Card"].engine_status == "NOT_IMPLEMENTED"

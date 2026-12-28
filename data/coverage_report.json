@@ -11,23 +11,11 @@
   {
     "deck_name": "Mega Lucario ex / Hariyama",
     "total_cards": 60,
-    "resolved_entries": 11,
-    "engine_verified_entries": 11,
-    "todo_entries": [
-      "3x Riolu (ASC 112)",
-      "3x Mega Lucario ex (MEG 77)",
-      "2x Makuhita (MEG 72)",
-      "2x Hariyama (MEG 73)",
-      "3x Solrock (MEG 75)",
-      "2x Lunatone (MEG 74)",
-      "1x Wally's Compassion (MEG 132)",
-      "4x Fighting Gong (MEG 116)",
-      "4x Premium Power Pro (MEG 124)",
-      "3x Air Balloon (ASC 181)",
-      "2x Gravity Mountain (SSP 177)"
-    ],
+    "resolved_entries": 22,
+    "engine_verified_entries": 22,
+    "todo_entries": [],
     "unverified_engine_entries": [],
-    "legal_to_play": false
+    "legal_to_play": true
   },
   {
     "deck_name": "N's Zoroark ex",

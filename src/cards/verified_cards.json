@@ -1,4 +1,11 @@
 {
+  "Air Balloon": {
+    "audit": "stage2_batch3",
+    "engine_ids": [
+      "ASC-181"
+    ],
+    "override": false
+  },
   "Basic Darkness Energy": {
     "audit": "stage2_batch1",
     "engine_ids": [
@@ -108,6 +115,29 @@
     ],
     "override": true
   },
+  "Fighting Gong": {
+    "audit": "stage2_batch3",
+    "engine_ids": [
+      "MEG-116",
+      "ASC-187"
+    ],
+    "override": false
+  },
+  "Gravity Mountain": {
+    "audit": "stage2_batch3",
+    "engine_ids": [
+      "SSP-177",
+      "SSP-250"
+    ],
+    "override": false
+  },
+  "Hariyama": {
+    "audit": "stage2_batch3",
+    "engine_ids": [
+      "MEG-073"
+    ],
+    "override": false
+  },
   "Judge": {
     "audit": "stage2_batch2",
     "engine_ids": [
@@ -121,6 +151,31 @@
     "engine_ids": [
       "ASC-192",
       "MEG-119"
+    ],
+    "override": false
+  },
+  "Lunatone": {
+    "audit": "stage2_batch3",
+    "engine_ids": [
+      "MEG-074",
+      "ASC-105"
+    ],
+    "override": false
+  },
+  "Makuhita": {
+    "audit": "stage2_batch3",
+    "engine_ids": [
+      "MEG-072"
+    ],
+    "override": false
+  },
+  "Mega Lucario ex": {
+    "audit": "stage2_batch3",
+    "engine_ids": [
+      "MEG-077",
+      "MEG-160",
+      "MEG-179",
+      "MEG-188"
     ],
     "override": false
   },
@@ -154,6 +209,22 @@
     ],
     "override": false
   },
+  "Premium Power Pro": {
+    "audit": "stage2_batch3",
+    "engine_ids": [
+      "MEG-124",
+      "ASC-199"
+    ],
+    "override": false
+  },
+  "Riolu": {
+    "audit": "stage2_batch3",
+    "engine_ids": [
+      "ASC-112",
+      "MEG-076"
+    ],
+    "override": false
+  },
   "Risky Ruins": {
     "audit": "stage2_batch2",
     "engine_ids": [
@@ -184,6 +255,14 @@
     ],
     "override": false
   },
+  "Solrock": {
+    "audit": "stage2_batch3",
+    "engine_ids": [
+      "MEG-075",
+      "ASC-106"
+    ],
+    "override": false
+  },
   "Switch": {
     "audit": "stage2_batch1",
     "engine_ids": [
@@ -204,5 +283,13 @@
       "TWM-165"
     ],
     "override": true
+  },
+  "Wally's Compassion": {
+    "audit": "stage2_batch3",
+    "engine_ids": [
+      "MEG-132",
+      "MEG-186"
+    ],
+    "override": false
   }
 }
