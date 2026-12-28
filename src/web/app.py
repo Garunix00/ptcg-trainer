@@ -32,11 +32,13 @@ from src.deck_io.importer import (
 from src.deck_io.storage import (
     list_positions,
     list_saved_decks,
+    list_replays,
     load_board_position,
     save_board_position,
     save_confirmed_deck,
     save_game_replay,
 )
+from src.deck_io.formats import check_deck_text_for_format, list_formats, load_format_meta
 from src.engine_adapter.position_builder import get_editor_catalog
 from src.web.session_manager import WebMatchManager
 
@@ -83,6 +85,15 @@ def serve_editor_css() -> Response:
     return Response(
         content=css_file.read_text(encoding="utf-8"),
         media_type="text/css; charset=utf-8",
+        headers={"Cache-Control": "no-store"},
+    )
+
+@app.get("/static/hub.js")
+def serve_hub_js() -> Response:
+    js_file = STATIC_DIR / "hub.js"
+    return Response(
+        content=js_file.read_text(encoding="utf-8"),
+        media_type="application/javascript; charset=utf-8",
         headers={"Cache-Control": "no-store"},
     )
 
@@ -479,4 +490,89 @@ def api_editor_play(req: EditorPlayRequest) -> dict[str, Any]:
             seed=req.seed,
         )
     except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+class FormatSelectRequest(BaseModel):
+    format_id: str = "standard_2026_27"
+
+
+class FormatDeckCheckRequest(BaseModel):
+    format_id: str = "standard_2026_27"
+    deck_text: str
+
+
+class ReplayStepRequest(BaseModel):
+    filename: str
+    step_index: int = 0
+
+
+class ReplayResumeRequest(BaseModel):
+    filename: str
+    step_index: int | None = None
+    mode: str = "coaching"
+    ai_level: str = "strong"
+
+
+@app.get("/hub", response_class=HTMLResponse)
+def hub_page() -> str:
+    hub_file = STATIC_DIR / "hub.html"
+    if hub_file.exists():
+        return hub_file.read_text(encoding="utf-8")
+    return "<h3>Hub frontend missing.</h3>"
+
+
+@app.get("/api/formats")
+def api_formats() -> dict[str, Any]:
+    return {
+        "active_format_id": match_manager.active_format_id,
+        "active_format": load_format_meta(match_manager.active_format_id),
+        "formats": list_formats(),
+    }
+
+
+@app.post("/api/formats/select")
+def api_select_format(req: FormatSelectRequest) -> dict[str, Any]:
+    try:
+        meta = match_manager.set_active_format(req.format_id)
+        return {"active_format_id": meta["format_id"], "active_format": meta}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/formats/check-deck")
+def api_check_deck_format(req: FormatDeckCheckRequest) -> dict[str, Any]:
+    try:
+        return check_deck_text_for_format(req.deck_text, format_id=req.format_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/replays")
+def api_list_replays() -> dict[str, Any]:
+    return {"replays": list_replays()}
+
+
+@app.post("/api/replays/step")
+def api_replay_step(req: ReplayStepRequest) -> dict[str, Any]:
+    try:
+        return match_manager.inspect_replay_step(req.filename, step_index=req.step_index)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/replays/resume")
+def api_replay_resume(req: ReplayResumeRequest) -> dict[str, Any]:
+    try:
+        return match_manager.resume_from_replay(
+            req.filename,
+            step_index=req.step_index,
+            mode=req.mode,
+            ai_level=req.ai_level,
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

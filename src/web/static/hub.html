@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PTCG Trainer - Format Switcher, Deck Legality & Replay Hub</title>
+  <link rel="stylesheet" href="/static/editor.css?v=1" />
+  <style>
+    .hub-grid { display:grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap:14px; padding:14px 16px; }
+    @media (max-width: 1080px) { .hub-grid { grid-template-columns: 1fr; } }
+    .fmt-cards { display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:10px; }
+    .fmt-card { background:#0f172a; border:1.5px solid #334155; border-radius:9px; padding:10px; cursor:pointer; }
+    .fmt-card.active { border-color:#38bdf8; box-shadow: 0 0 12px rgba(56,189,248,0.2); }
+    .badge { display:inline-block; padding:2px 7px; border-radius:999px; font-size:10.5px; font-weight:700; }
+    .badge-OFFICIAL { background:#14532d; color:#86efac; border:1px solid #22c55e; }
+    .badge-FORECAST { background:#78350f; color:#fde68a; border:1px solid #f59e0b; }
+    .badge-UNRELEASED { background:#581c87; color:#e9d5ff; border:1px solid #a855f7; }
+    textarea { width:100%; background:#0b1120; color:#e2e8f0; border:1px solid #334155; border-radius:6px; padding:8px; font-family:Consolas, monospace; font-size:12px; }
+    table.chk { width:100%; border-collapse:collapse; font-size:12px; margin-top:8px; }
+    table.chk th, table.chk td { padding:5px 6px; border-bottom:1px solid #293548; text-align:left; }
+    table.chk th { color:#94a3b8; }
+    .st-ok { color:#86efac; font-weight:700; }
+    .st-warn { color:#fde68a; font-weight:700; }
+    .st-bad { color:#fca5a5; font-weight:700; }
+    .rep-board { background:#0b1120; border:1px solid #334155; border-radius:8px; padding:10px; margin-top:8px; font-size:12.5px; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">Format Switcher, Deck Legality & Replay Hub</div>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <a href="/" class="pill" style="border-color:#38bdf8;color:#7dd3fc;">? Play Match UI</a>
+      <a href="/editor" class="pill">Board Editor</a>
+      <a href="/tools" class="pill">OCR / Import</a>
+    </div>
+  </header>
+
+  <section class="toolbar">
+    <span id="hubStatus" style="font-size:12px;font-weight:600;color:#86efac;">Loading Hub...</span>
+  </section>
+
+  <main class="hub-grid">
+    <!-- Left Column: Format Switcher + Deck Legality Checker -->
+    <section class="col">
+      <div class="panel">
+        <div class="panel-header">
+          <span>Active Format Switcher</span>
+          <span id="activeFmtTag" style="text-transform:none;"></span>
+        </div>
+        <div id="fmtCards" class="fmt-cards"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <span>Format-Aware Decklist Legality Checker</span>
+          <button id="btnSampleDeck" class="mini">Load Sample Dragapult / Lucario Mix</button>
+        </div>
+        <textarea id="txtDeck" rows="7" placeholder="4 Dreepy TWM 128
+3 Dragapult ex TWM 130
+3 Mega Lucario ex MEG 77
+1 Mega Lucario Z ex FF 58"></textarea>
+        <div style="margin-top:8px;display:flex;gap:8px;align-items:center;">
+          <button id="btnCheckDeck" class="primary">Check Legality Against Active Format</button>
+          <span id="deckSummary" style="font-size:12px;color:#94a3b8;"></span>
+        </div>
+        <div id="deckResults"></div>
+      </div>
+    </section>
+
+    <!-- Right Column: Saved Replays & Step-by-Step Viewer -->
+    <section class="col">
+      <div class="panel">
+        <div class="panel-header">
+          <span>Saved Replays & Step-by-Step Inspector</span>
+          <button id="btnRefreshReplays" class="mini">Refresh</button>
+        </div>
+        <div class="inline-add">
+          <select id="selReplay" style="flex:1;"></select>
+          <button id="btnLoadReplay" class="primary">Inspect</button>
+        </div>
+
+        <div id="replayControls" style="display:none;margin-top:10px;">
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+            <button id="btnStepStart" class="mini">|<</button>
+            <button id="btnStepPrev" class="mini">? Prev</button>
+            <input id="rngStep" type="range" min="0" max="0" value="0" style="flex:1;" />
+            <button id="btnStepNext" class="mini">Next ?</button>
+            <button id="btnStepEnd" class="mini">>|</button>
+            <span id="lblStep" style="font-family:Consolas,monospace;font-size:12px;">0 / 0</span>
+          </div>
+          <div style="margin-top:8px;display:flex;gap:8px;align-items:center;">
+            <button id="btnResumeReplay" class="coach-btn">Resume Live Match From This Step ?</button>
+          </div>
+          <div id="replayBoard" class="rep-board"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/hub.js?v=1"></script>
+</body>
+</html>

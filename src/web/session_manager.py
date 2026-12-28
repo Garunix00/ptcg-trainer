@@ -135,6 +135,7 @@ class WebMatchManager:
         self.ai_level: str = "strong"
         self.bo3: bool = False
         self.hide_odds: bool = False
+        self.active_format_id: str = "standard_2026_27"
 
         self.event_log: list[dict[str, str]] = []
         self.last_coach_note: str | None = None
@@ -715,5 +716,126 @@ class WebMatchManager:
                 "text": f"Loaded custom position '{pos_title}' (Turn {self.session.env.gamestate.turn_number}, AI:{ai_level}).",
             }
         ]
+        self._auto_advance_ai()
+        return self.build_state_payload()
+
+    def set_active_format(self, format_id: str) -> dict[str, Any]:
+        from src.deck_io.formats import load_format_meta
+
+        meta = load_format_meta(format_id)
+        self.active_format_id = meta["format_id"]
+        return meta
+
+    def inspect_replay_step(self, filename: str, step_index: int = 0) -> dict[str, Any]:
+        """Deterministically replay a saved JSON match up to step_index and return board snapshot."""
+        from src.deck_io.storage import load_game_replay
+
+        payload = load_game_replay(filename)
+        all_steps = list(payload.get("steps", []))
+        total_steps = len(all_steps)
+        clamped = max(0, min(int(step_index), total_steps))
+
+        sliced = dict(payload)
+        sliced["steps"] = all_steps[:clamped]
+        session = EngineSession.load_replay(sliced)
+        obs = session.observe(PlayerId.PLAYER1)
+        me = obs["self"]
+        opp = obs["opponent"]
+        last_step = all_steps[clamped - 1] if clamped > 0 else None
+
+        return {
+            "filename": Path(filename).name,
+            "step_index": clamped,
+            "total_steps": total_steps,
+            "turn_number": obs.get("turn_number", 0),
+            "done": session.done,
+            "winner": payload.get("winner"),
+            "deck1_name": payload.get("deck1_name", "Player 1"),
+            "deck2_name": payload.get("deck2_name", "Player 2"),
+            "mode": payload.get("mode", "coaching"),
+            "seed": payload.get("seed"),
+            "last_action": last_step,
+            "recent_steps": all_steps[max(0, clamped - 8) : clamped],
+            "stadium": [_enrich_card(s) for s in obs.get("stadium", [])],
+            "self": {
+                "active": [_enrich_pokemon(m) for m in me.get("active", [])],
+                "bench": [_enrich_pokemon(m) for m in me.get("bench", [])],
+                "hand": [_enrich_card(c) for c in (me.get("hand") or [])],
+                "hand_count": me.get("hand_count", 0),
+                "deck_count": me.get("deck_count", 0),
+                "prize_count": me.get("prize_count", 0),
+                "discard_count": len(me.get("discard", [])),
+            },
+            "opponent": {
+                "active": [_enrich_pokemon(m) for m in opp.get("active", [])],
+                "bench": [_enrich_pokemon(m) for m in opp.get("bench", [])],
+                "hand_count": opp.get("hand_count", 0),
+                "deck_count": opp.get("deck_count", 0),
+                "prize_count": opp.get("prize_count", 0),
+                "discard_count": len(opp.get("discard", [])),
+            },
+        }
+
+    def resume_from_replay(
+        self,
+        filename: str,
+        step_index: int | None = None,
+        mode: str = "coaching",
+        ai_level: str = "strong",
+    ) -> dict[str, Any]:
+        """Load a saved replay up to step_index into the live match controller to continue playing."""
+        from src.deck_io.storage import load_game_replay
+
+        payload = load_game_replay(filename)
+        all_steps = list(payload.get("steps", []))
+        clamped = len(all_steps) if step_index is None else max(0, min(int(step_index), len(all_steps)))
+
+        sliced = dict(payload)
+        sliced["steps"] = all_steps[:clamped]
+        sliced["mode"] = mode
+        session = EngineSession.load_replay(sliced)
+
+        d1_name = str(payload.get("deck1_name", "Player 1"))
+        d2_name = str(payload.get("deck2_name", "Player 2"))
+        p_key = "dragapult_ex_las_vegas" if "dragapult" in d1_name.lower() else "mega_lucario_hariyama_las_vegas"
+        o_key = "dragapult_ex_las_vegas" if "dragapult" in d2_name.lower() else "mega_lucario_hariyama_las_vegas"
+        _, d1_counts = load_config_deck_lines(p_key)
+        _, d2_counts = load_config_deck_lines(o_key)
+
+        self.player_deck_key = p_key
+        self.opp_deck_key = o_key
+        self.player_counts = d1_counts
+        self.opp_counts = d2_counts
+        self.mode = mode
+        self.ai_level = ai_level
+        self.bo3 = False
+
+        self.match = BestOfThreeMatch(
+            deck1_lines=session.deck1_lines,
+            deck2_lines=session.deck2_lines,
+            base_seed=session.seed,
+            mode=mode,
+            deck1_name=d1_name,
+            deck2_name=d2_name,
+            clock=session.clock,
+        )
+        self.match.game_number = 1
+        self.session = session
+        self.ai = BaselineAgent(level=ai_level, seed=session.seed + 17)
+        self.coach_ai = BaselineAgent(level="strong", seed=session.seed + 99)
+        self.recorded_outcome = None
+        self.last_coach_note = None
+        self.pre_move_advice = None
+        self.last_played_trainer = None
+        self.event_log = [
+            {
+                "actor": "SYS",
+                "text": f"Resumed replay '{Path(filename).name}' at step {clamped}/{len(all_steps)}.",
+            }
+        ]
+        for s in all_steps[:clamped]:
+            actor = "YOU" if int(s.get("acting_player", 1)) == 1 else "AI"
+            self.event_log.append({"actor": actor, "text": str(s.get("action_label", ""))})
+
         self._auto_advance_ai()
         return self.build_state_payload()

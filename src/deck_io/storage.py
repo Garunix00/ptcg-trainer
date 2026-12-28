@@ -64,3 +64,40 @@ def load_board_position(name: str) -> dict:
     if not path.exists():
         raise FileNotFoundError(f"Saved position '{name}' not found.")
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def list_replays() -> list[dict]:
+    """List saved game replay JSON files (excluding confirmed decklists)."""
+    if not GAMES_DIR.exists():
+        return []
+    out: list[dict] = []
+    for p in sorted(GAMES_DIR.glob("*.json"), reverse=True):
+        if "_deck_" in p.name:
+            continue
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        if not isinstance(data, dict) or "steps" not in data:
+            continue
+        out.append(
+            {
+                "filename": p.name,
+                "deck1_name": str(data.get("deck1_name", "Player 1")),
+                "deck2_name": str(data.get("deck2_name", "Player 2")),
+                "mode": str(data.get("mode", "coaching")),
+                "seed": data.get("seed"),
+                "winner": data.get("winner"),
+                "step_count": len(data.get("steps", [])),
+                "clock_remaining": str(data.get("clock_remaining", "")),
+            }
+        )
+    return out
+
+
+def load_game_replay(filename: str) -> dict:
+    safe = Path(filename).name
+    path = GAMES_DIR / safe
+    if not path.exists() or path.suffix != ".json":
+        raise FileNotFoundError(f"Replay '{safe}' not found.")
+    return json.loads(path.read_text(encoding="utf-8"))
