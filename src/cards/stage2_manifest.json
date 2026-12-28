@@ -79,8 +79,8 @@
     "stage": null,
     "evolve_from": null,
     "retreat": null,
-    "implemented_in_engine": false,
-    "verified_by_unit_test": false,
+    "implemented_in_engine": true,
+    "verified_by_unit_test": true,
     "spec_unit_tested": true
   },
   "Lunatone": {
@@ -223,8 +223,8 @@
     "stage": null,
     "evolve_from": null,
     "retreat": null,
-    "implemented_in_engine": false,
-    "verified_by_unit_test": false,
+    "implemented_in_engine": true,
+    "verified_by_unit_test": true,
     "spec_unit_tested": true
   },
   "Wally's Compassion": {

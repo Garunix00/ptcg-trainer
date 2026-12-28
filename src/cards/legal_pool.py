@@ -13,6 +13,7 @@ POOL_PATH = ROOT / "data" / "tcgdex_cache" / "legal_pool_hij.json"
 SET_MAP_PATH = ROOT / "data" / "tcgdex_cache" / "set_code_map.json"
 OVERRIDES_PATH = ROOT / "config" / "formats" / "set_code_overrides.json"
 MANIFEST_PATH = ROOT / "src" / "cards" / "stage2_manifest.json"
+VERIFIED_PATH = ROOT / "src" / "cards" / "verified_cards.json"
 
 
 def _load_set_code_map() -> dict[str, tuple[str, ...]]:
@@ -54,13 +55,22 @@ def _load_verified_names() -> tuple[set[str], set[str]]:
     engine_verified: set[str] = set()
     spec_only: set[str] = set()
 
+    if VERIFIED_PATH.exists():
+        v = json.loads(VERIFIED_PATH.read_text(encoding="utf-8"))
+        for name in v:
+            low = name.lower()
+            engine_verified.add(low)
+            if low.startswith("basic ") and low.endswith(" energy"):
+                engine_verified.add(low.removeprefix("basic "))
+
     if MANIFEST_PATH.exists():
         m = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
         for name, rec in m.items():
+            low = name.lower()
             if rec.get("implemented_in_engine") and rec.get("verified_by_unit_test"):
-                engine_verified.add(name.lower())
-            else:
-                spec_only.add(name.lower())
+                engine_verified.add(low)
+            elif low not in engine_verified:
+                spec_only.add(low)
 
     try:
         from src.cards.n_zoroark_cards import N_ZOROARK_CARD_SPECS

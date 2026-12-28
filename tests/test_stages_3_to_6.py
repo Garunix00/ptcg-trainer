@@ -26,11 +26,11 @@ def test_importer_truthful_engine_status_and_no_substring_bugs() -> None:
     )
     by_name = {e.name: e for e in entries}
 
-    # Exists in upstream ptcg-engine, not yet audited by our tests -> ENGINE_UNVERIFIED
+    # Audited and covered by direct engine-state tests in Batch 1 -> ENGINE_VERIFIED
     assert by_name["Dreepy"].catalog_status == "LEGAL"
-    assert by_name["Dreepy"].engine_status == "ENGINE_UNVERIFIED"
-    assert by_name["Crispin"].engine_status == "ENGINE_UNVERIFIED"
-    assert by_name["Switch"].engine_status == "ENGINE_UNVERIFIED"
+    assert by_name["Dreepy"].engine_status == "ENGINE_VERIFIED"
+    assert by_name["Crispin"].engine_status == "ENGINE_VERIFIED"
+    assert by_name["Switch"].engine_status == "ENGINE_VERIFIED"
 
     # Standalone helper spec only, not yet a real ptcg-engine class -> SPEC_ONLY
     assert by_name["Mega Lucario ex"].catalog_status == "LEGAL"

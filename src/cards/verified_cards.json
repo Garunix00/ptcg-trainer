@@ -1,0 +1,153 @@
+{
+  "Basic Darkness Energy": {
+    "audit": "stage2_batch1",
+    "engine_ids": [
+      "SVE-007"
+    ],
+    "override": false
+  },
+  "Basic Fighting Energy": {
+    "audit": "stage2_batch1",
+    "engine_ids": [
+      "SVE-006"
+    ],
+    "override": false
+  },
+  "Basic Fire Energy": {
+    "audit": "stage2_batch1",
+    "engine_ids": [
+      "SVE-002"
+    ],
+    "override": false
+  },
+  "Basic Psychic Energy": {
+    "audit": "stage2_batch1",
+    "engine_ids": [
+      "SVE-005"
+    ],
+    "override": false
+  },
+  "Boss's Orders": {
+    "audit": "stage2_batch1",
+    "engine_ids": [
+      "PAL-265"
+    ],
+    "override": false
+  },
+  "Buddy-Buddy Poffin": {
+    "audit": "stage2_batch1",
+    "engine_ids": [
+      "TEF-144"
+    ],
+    "override": true
+  },
+  "Budew": {
+    "audit": "stage2_batch1",
+    "engine_ids": [
+      "PRE-004",
+      "ASC-016"
+    ],
+    "override": false
+  },
+  "Crispin": {
+    "audit": "stage2_batch1",
+    "engine_ids": [
+      "SCR-133"
+    ],
+    "override": true
+  },
+  "Dragapult ex": {
+    "audit": "stage2_batch1",
+    "engine_ids": [
+      "TWM-130",
+      "TWM-200"
+    ],
+    "override": true
+  },
+  "Drakloak": {
+    "audit": "stage2_batch1",
+    "engine_ids": [
+      "TWM-129"
+    ],
+    "override": false
+  },
+  "Dreepy": {
+    "audit": "stage2_batch1",
+    "engine_ids": [
+      "TWM-128"
+    ],
+    "override": false
+  },
+  "Dudunsparce": {
+    "audit": "stage2_batch1",
+    "engine_ids": [
+      "TEF-129"
+    ],
+    "override": true
+  },
+  "Dunsparce": {
+    "audit": "stage2_batch1",
+    "engine_ids": [
+      "TEF-128"
+    ],
+    "override": true
+  },
+  "Fezandipiti ex": {
+    "audit": "stage2_batch1",
+    "engine_ids": [
+      "SFA-092",
+      "ASC-142"
+    ],
+    "override": true
+  },
+  "Lillie's Determination": {
+    "audit": "stage2_batch1",
+    "engine_ids": [
+      "ASC-192",
+      "MEG-119"
+    ],
+    "override": false
+  },
+  "Munkidori": {
+    "audit": "stage2_batch1",
+    "engine_ids": [
+      "TWM-095"
+    ],
+    "override": true
+  },
+  "Night Stretcher": {
+    "audit": "stage2_batch1",
+    "engine_ids": [
+      "SFA-061"
+    ],
+    "override": false
+  },
+  "Secret Box": {
+    "audit": "stage2_batch1",
+    "engine_ids": [
+      "TWM-163"
+    ],
+    "override": false
+  },
+  "Switch": {
+    "audit": "stage2_batch1",
+    "engine_ids": [
+      "SVI-194"
+    ],
+    "override": false
+  },
+  "Ultra Ball": {
+    "audit": "stage2_batch1",
+    "engine_ids": [
+      "PAF-091"
+    ],
+    "override": false
+  },
+  "Unfair Stamp": {
+    "audit": "stage2_batch1",
+    "engine_ids": [
+      "TWM-165"
+    ],
+    "override": true
+  }
+}

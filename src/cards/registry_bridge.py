@@ -63,6 +63,9 @@ def load_engine_catalog() -> tuple[set[str], set[str], dict[str, str]]:
     trainer_energy_names: set[str] = set()
     id_to_category: dict[str, str] = {}
 
+    from src.cards.plugin_loader import register_trainer_cards
+
+    register_trainer_cards()
     reg = CardRegistry()
     reg._ensure_loaded()
     for key, card_cls_or_obj in getattr(reg, "_cards", {}).items():
@@ -135,13 +138,20 @@ def build_coverage_report(
     deck = decks[deck_key]
     total_cards = sum(int(c[0]) for c in deck["cards"])
 
+    verified_names: set[str] = set()
+    verified_path = ROOT / "src" / "cards" / "verified_cards.json"
+    if verified_path.exists():
+        for k in json.loads(verified_path.read_text(encoding="utf-8")):
+            low = k.lower()
+            verified_names.add(low)
+            if low.startswith("basic ") and low.endswith(" energy"):
+                verified_names.add(low.removeprefix("basic "))
     manifest_path = ROOT / "src" / "cards" / "stage2_manifest.json"
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else {}
-    verified_names = {
-        k.lower()
-        for k, rec in manifest.items()
-        if rec.get("implemented_in_engine") and rec.get("verified_by_unit_test")
-    }
+    if manifest_path.exists():
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        for k, rec in manifest.items():
+            if rec.get("implemented_in_engine") and rec.get("verified_by_unit_test"):
+                verified_names.add(k.lower())
 
     resolved = 0
     verified_count = 0
