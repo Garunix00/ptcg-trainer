@@ -57,3 +57,10 @@ def list_positions() -> list[str]:
     if not POS_DIR.exists():
         return []
     return sorted(p.stem for p in POS_DIR.glob("*.json"))
+
+
+def load_board_position(name: str) -> dict:
+    path = POS_DIR / f"{_safe_name(name)}.json"
+    if not path.exists():
+        raise FileNotFoundError(f"Saved position '{name}' not found.")
+    return json.loads(path.read_text(encoding="utf-8"))

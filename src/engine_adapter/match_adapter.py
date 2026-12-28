@@ -137,6 +137,7 @@ class EngineSession:
         clock: MatchClock | None = None,
         deck1_name: str = "Player 1",
         deck2_name: str = "Player 2",
+        initial_position_spec: dict[str, Any] | None = None,
     ) -> None:
         if mode not in ("regular", "coaching"):
             raise ValueError(f"mode must be 'regular' or 'coaching', got {mode!r}")
@@ -149,6 +150,7 @@ class EngineSession:
         self.mode = mode
         self.clock = clock if clock is not None else MatchClock()
         self.history: list[HistoryStep] = []
+        self.initial_position_spec: dict[str, Any] | None = initial_position_spec
 
         self.env: PokemonTCG = self._new_env()
         self.last_obs: dict[str, Any] = {}
@@ -167,8 +169,18 @@ class EngineSession:
         )
 
     def reset(self) -> tuple[dict[str, Any], dict[str, Any]]:
-        self.env = self._new_env()
-        obs, _reward, done, info = self.env.reset()
+        if self.initial_position_spec is not None:
+            from src.engine_adapter.position_builder import build_custom_env
+
+            self.env, obs, done, info = build_custom_env(
+                self.initial_position_spec,
+                self.deck1_lines,
+                self.deck2_lines,
+                seed=self.seed,
+            )
+        else:
+            self.env = self._new_env()
+            obs, _reward, done, info = self.env.reset()
         self.history.clear()
         self.last_obs = obs
         self.last_info = info
@@ -374,6 +386,7 @@ class EngineSession:
             "deck2_lines": self.deck2_lines,
             "winner": self.winner.name if self.winner else None,
             "clock_remaining": self.clock.format_remaining(),
+            "initial_position_spec": self.initial_position_spec,
             "steps": [
                 {
                     "action_index": s.action_index,
@@ -394,6 +407,7 @@ class EngineSession:
             mode=str(payload.get("mode", "coaching")),
             deck1_name=str(payload.get("deck1_name", "Player 1")),
             deck2_name=str(payload.get("deck2_name", "Player 2")),
+            initial_position_spec=payload.get("initial_position_spec"),
         )
         for s in payload.get("steps", []):
             session.step_index(int(s["action_index"]), elapsed_seconds=int(s.get("elapsed_seconds", 0)))

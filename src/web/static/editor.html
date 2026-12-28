@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PTCG Trainer - Real Board Position Editor</title>
+  <link rel="stylesheet" href="/static/editor.css?v=1" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">Real Board Position Editor ? Validated ptcg-engine States</div>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <a href="/" class="pill" style="border-color:#38bdf8;color:#7dd3fc;">? Play Match UI</a>
+      <a href="/tools" class="pill">Deck Import & Tools</a>
+    </div>
+  </header>
+
+  <section class="toolbar">
+    <label>Preset Puzzle
+      <select id="selPreset"></select>
+    </label>
+    <button id="btnLoadPreset">Load Preset</button>
+
+    <label>Saved Position
+      <select id="selSavedPos"></select>
+    </label>
+    <button id="btnLoadSaved">Load Saved</button>
+
+    <label>Save Name
+      <input type="text" id="inpSaveName" value="custom_midgame_spot" style="width:170px;" />
+    </label>
+    <button id="btnSavePos">Save JSON</button>
+
+    <span id="edStatus" style="font-size:12px;font-weight:600;color:#fde68a;">Loading editor...</span>
+  </section>
+
+  <main class="ed-layout">
+    <section class="col">
+      <!-- Match & Global State Settings -->
+      <div class="panel">
+        <div class="panel-header">
+          <span>Match & Global Board State</span>
+          <span id="presetDesc" style="text-transform:none;font-size:11.5px;color:#94a3b8;"></span>
+        </div>
+        <div class="settings-grid">
+          <label class="field">Your Deck
+            <select id="selYourDeck">
+              <option value="mega_lucario_hariyama_las_vegas">Mega Lucario ex / Hariyama</option>
+              <option value="dragapult_ex_las_vegas">Dragapult ex (Las Vegas H-I-J)</option>
+            </select>
+          </label>
+          <label class="field">Opponent Deck
+            <select id="selOppDeck">
+              <option value="dragapult_ex_las_vegas">Dragapult ex (Las Vegas H-I-J)</option>
+              <option value="mega_lucario_hariyama_las_vegas">Mega Lucario ex / Hariyama</option>
+            </select>
+          </label>
+          <label class="field">Turn Number
+            <input type="number" id="inpTurnNum" value="6" min="2" max="40" />
+          </label>
+          <label class="field">Active Turn
+            <select id="selActiveTurn">
+              <option value="you">Your Turn</option>
+              <option value="opponent">Opponent Turn (AI Acts First)</option>
+            </select>
+          </label>
+          <label class="field">Stadium
+            <select id="selStadium"></select>
+          </label>
+          <label class="field">Your Prizes (1-6)
+            <input type="number" id="inpYourPrizes" value="2" min="1" max="6" />
+          </label>
+          <label class="field">Opp Prizes (1-6)
+            <input type="number" id="inpOppPrizes" value="3" min="1" max="6" />
+          </label>
+          <label class="field">Opp Hidden Hand Size
+            <input type="number" id="inpOppHandSize" value="5" min="0" max="15" />
+          </label>
+          <label class="field">Premium Power Pro Buff
+            <select id="selFightBonus">
+              <option value="0">+0</option>
+              <option value="30">+30 (1x)</option>
+              <option value="60">+60 (2x)</option>
+              <option value="90">+90 (3x)</option>
+              <option value="120">+120 (4x)</option>
+            </select>
+          </label>
+          <label class="field" style="justify-content:flex-end;">
+            <span><input type="checkbox" id="chkKoLastTurn" /> Your Pokemon KO'd last turn (Fez / Stamp)</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Opponent Side -->
+      <div class="panel">
+        <div class="panel-header">
+          <span style="color:#fca5a5;">Opponent Board (Active + up to 5 Bench)</span>
+          <button id="btnAddOppBench" class="mini">+ Add Opp Bench Pokemon</button>
+        </div>
+        <div id="oppBoardGrid" class="slots-row"></div>
+        <div style="margin-top:10px;padding-top:8px;border-top:1px solid #293548;">
+          <div class="inline-add">
+            <span style="font-size:11.5px;color:#94a3b8;">Opp Discard:</span>
+            <select id="selOppDiscardAdd"></select>
+            <button id="btnAddOppDiscard" class="mini">+ Add</button>
+          </div>
+          <div id="oppDiscardChips" class="card-chips"></div>
+        </div>
+      </div>
+
+      <!-- Your Side -->
+      <div class="panel">
+        <div class="panel-header">
+          <span style="color:#93c5fd;">Your Board (Active + up to 5 Bench)</span>
+          <button id="btnAddYourBench" class="mini">+ Add Your Bench Pokemon</button>
+        </div>
+        <div id="yourBoardGrid" class="slots-row"></div>
+      </div>
+
+      <!-- Your Hand & Discard -->
+      <div class="panel">
+        <div class="panel-header">
+          <span>Your Hand & Discard</span>
+        </div>
+        <div style="margin-bottom:10px;">
+          <div class="inline-add">
+            <span style="font-size:11.5px;color:#94a3b8;">Your Hand:</span>
+            <select id="selYourHandAdd"></select>
+            <button id="btnAddYourHand" class="mini">+ Add to Hand</button>
+          </div>
+          <div id="yourHandChips" class="card-chips"></div>
+        </div>
+        <div style="padding-top:8px;border-top:1px solid #293548;">
+          <div class="inline-add">
+            <span style="font-size:11.5px;color:#94a3b8;">Your Discard:</span>
+            <select id="selYourDiscardAdd"></select>
+            <button id="btnAddYourDiscard" class="mini">+ Add to Discard</button>
+          </div>
+          <div id="yourDiscardChips" class="card-chips"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Sidebar: Validate, Live Coach & Launch -->
+    <aside class="col">
+      <div class="panel">
+        <div class="panel-header">
+          <span>Run Engine Validation & Play</span>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <div class="settings-grid" style="grid-template-columns:1fr 1fr;">
+            <label class="field">Play Mode
+              <select id="selPlayMode">
+                <option value="coaching">Coaching (Live Coach + Undo)</option>
+                <option value="regular">Regular (No Undo)</option>
+              </select>
+            </label>
+            <label class="field">AI Tier
+              <select id="selPlayAi">
+                <option value="strong">Strong Baseline</option>
+                <option value="basic">Basic</option>
+                <option value="random">Random</option>
+              </select>
+            </label>
+          </div>
+          <button id="btnAnalyze" class="coach-btn">Validate & Run Live Coach</button>
+          <button id="btnPlayHere" class="primary">Play From This Position ?</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <span>Live Coach Snapshot</span>
+        </div>
+        <div id="analysisOut" style="color:#94a3b8;font-size:12.5px;">
+          Click <b>Validate & Run Live Coach</b> to test this exact position against <code>StateChecker</code> and inspect Prize Maps, Board Denial warnings, and Hypergeometric Threat odds.
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    window.addEventListener('error', function(e) {
+      var el = document.getElementById('edStatus');
+      if (el) { el.style.color = '#fca5a5'; el.textContent = 'JS Error: ' + e.message + ' @ ' + e.lineno + ':' + e.colno; }
+    });
+  </script>
+  <script src="/static/editor.js?v=1"></script>
+</body>
+</html>

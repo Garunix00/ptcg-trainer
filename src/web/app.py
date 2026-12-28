@@ -32,10 +32,12 @@ from src.deck_io.importer import (
 from src.deck_io.storage import (
     list_positions,
     list_saved_decks,
+    load_board_position,
     save_board_position,
     save_confirmed_deck,
     save_game_replay,
 )
+from src.engine_adapter.position_builder import get_editor_catalog
 from src.web.session_manager import WebMatchManager
 
 app = FastAPI(title="PTCG Trainer Local UI")
@@ -59,6 +61,25 @@ def serve_app_js() -> Response:
 @app.get("/static/styles.css")
 def serve_styles_css() -> Response:
     css_file = STATIC_DIR / "styles.css"
+    return Response(
+        content=css_file.read_text(encoding="utf-8"),
+        media_type="text/css; charset=utf-8",
+        headers={"Cache-Control": "no-store"},
+    )
+
+@app.get("/static/editor.js")
+def serve_editor_js() -> Response:
+    js_file = STATIC_DIR / "editor.js"
+    return Response(
+        content=js_file.read_text(encoding="utf-8"),
+        media_type="application/javascript; charset=utf-8",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@app.get("/static/editor.css")
+def serve_editor_css() -> Response:
+    css_file = STATIC_DIR / "editor.css"
     return Response(
         content=css_file.read_text(encoding="utf-8"),
         media_type="text/css; charset=utf-8",
@@ -379,3 +400,83 @@ def save_position(name: str = Form(...), your_prizes: int = Form(...), opp_prize
     path = save_board_position(name, {"your_prizes_left": your_prizes, "opp_prizes_left": opp_prizes})
     save_game_replay(name, {"position_file": str(path), "note": "Position snapshot"})
     return f"<p>Saved position to <code>{html.escape(str(path))}</code>. <a href='/tools'>Back</a></p>"
+
+
+class EditorAnalyzeRequest(BaseModel):
+    spec: dict[str, Any]
+    hide_odds: bool = False
+
+
+class EditorSaveRequest(BaseModel):
+    name: str
+    spec: dict[str, Any]
+
+
+class EditorPlayRequest(BaseModel):
+    spec: dict[str, Any]
+    mode: str = "coaching"
+    ai_level: str = "strong"
+    hide_odds: bool = False
+    seed: int | None = None
+
+
+@app.get("/editor", response_class=HTMLResponse)
+def editor_page() -> str:
+    ed_file = STATIC_DIR / "editor.html"
+    if ed_file.exists():
+        return ed_file.read_text(encoding="utf-8")
+    return "<h3>Editor frontend missing.</h3>"
+
+
+@app.get("/api/editor/catalog")
+def api_editor_catalog() -> dict[str, Any]:
+    cat = get_editor_catalog()
+    cat["saved_positions"] = list_positions()
+    return cat
+
+
+@app.get("/api/editor/position/{name}")
+def api_editor_load_position(name: str) -> dict[str, Any]:
+    try:
+        data = load_board_position(name)
+        return {"name": name, "spec": data}
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.post("/api/editor/analyze")
+def api_editor_analyze(req: EditorAnalyzeRequest) -> dict[str, Any]:
+    try:
+        return match_manager.analyze_position(req.spec, hide_odds=req.hide_odds)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/editor/save")
+def api_editor_save(req: EditorSaveRequest) -> dict[str, Any]:
+    try:
+        # Validate against real StateChecker before saving!
+        match_manager.analyze_position(req.spec, hide_odds=True)
+        path = save_board_position(req.name, req.spec)
+        return {
+            "saved": True,
+            "name": path.stem,
+            "path": str(path),
+            "saved_positions": list_positions(),
+        }
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/editor/play")
+def api_editor_play(req: EditorPlayRequest) -> dict[str, Any]:
+    try:
+        return match_manager.start_from_position(
+            spec=req.spec,
+            mode=req.mode,
+            ai_level=req.ai_level,
+            hide_odds=req.hide_odds,
+            seed=req.seed,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc

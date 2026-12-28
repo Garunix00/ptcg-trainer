@@ -560,3 +560,160 @@ class WebMatchManager:
             "event_log": list(self.event_log),
             "meta": self.get_meta(),
         }
+
+    def analyze_position(self, spec: dict[str, Any], hide_odds: bool = False) -> dict[str, Any]:
+        """Validate a custom position against ptcg-engine StateChecker and run Live Coach on it."""
+        import copy
+
+        player_deck = str(spec.get("player_deck", "mega_lucario_hariyama_las_vegas"))
+        opp_deck = str(spec.get("opp_deck", "dragapult_ex_las_vegas"))
+        if player_deck not in PLAYABLE_DECKS:
+            raise ValueError(f"Unknown player_deck: {player_deck}")
+        if opp_deck not in PLAYABLE_DECKS:
+            raise ValueError(f"Unknown opp_deck: {opp_deck}")
+
+        d1_lines, d1_counts = load_config_deck_lines(player_deck)
+        d2_lines, d2_counts = load_config_deck_lines(opp_deck)
+        temp_session = EngineSession(
+            deck1_lines=d1_lines,
+            deck2_lines=d2_lines,
+            seed=int(spec.get("seed", 2027) or 2027),
+            mode="coaching",
+            deck1_name=PLAYABLE_DECKS[player_deck]["label"],
+            deck2_name=PLAYABLE_DECKS[opp_deck]["label"],
+            initial_position_spec=copy.deepcopy(spec),
+        )
+        obs = temp_session.observe(PlayerId.PLAYER1)
+        snap = analyze_live_position(
+            obs,
+            your_deck_counts=d1_counts,
+            opp_deck_counts=d2_counts,
+            opp_archetype=PLAYABLE_DECKS[opp_deck]["archetype"],
+            hide_odds=bool(hide_odds),
+        )
+
+        rec_label = None
+        legal_labels: list[str] = []
+        if temp_session.acting_player == PlayerId.PLAYER1 and temp_session.available_actions:
+            avail = temp_session.available_actions
+            legal_labels = [temp_session.describe_action(a) for a in avail]
+            coach_bot = BaselineAgent(level="strong", seed=99)
+            rec_idx = coach_bot.select_action_index(obs, temp_session.last_info)
+            rec_label = temp_session.describe_action(avail[rec_idx])
+
+        me = obs["self"]
+        opp = obs["opponent"]
+        return {
+            "valid": True,
+            "state_checker": "PASSED",
+            "turn_number": obs.get("turn_number", 4),
+            "active_turn": "you" if temp_session.acting_player == PlayerId.PLAYER1 else "opponent",
+            "recommended_action": rec_label,
+            "legal_action_count": len(legal_labels),
+            "sample_legal_actions": legal_labels[:12],
+            "board_preview": {
+                "stadium": [_enrich_card(s) for s in obs.get("stadium", [])],
+                "your_active": [_enrich_pokemon(m) for m in me.get("active", [])],
+                "your_bench": [_enrich_pokemon(m) for m in me.get("bench", [])],
+                "opp_active": [_enrich_pokemon(m) for m in opp.get("active", [])],
+                "opp_bench": [_enrich_pokemon(m) for m in opp.get("bench", [])],
+                "your_deck_count": me.get("deck_count", 0),
+                "opp_deck_count": opp.get("deck_count", 0),
+                "your_prizes": me.get("prize_count", 0),
+                "opp_prizes": opp.get("prize_count", 0),
+            },
+            "coach": {
+                "your_easiest_map": snap["your_easiest_map"],
+                "opponent_easiest_map": snap["opponent_easiest_map"],
+                "denial_warnings": snap["denial_warnings"],
+                "threat_reliability": snap["threat_reliability"],
+                "threats": [
+                    {
+                        "name": t.name,
+                        "estimated_likelihood": t.estimated_likelihood,
+                        "in_hand_prob": t.in_hand_prob,
+                        "mitigation": t.mitigation,
+                        "play_around_cost": t.play_around_cost,
+                    }
+                    for t in snap["threats"]
+                ],
+                "odds_hidden": bool(snap.get("odds_hidden", False)),
+                "win_prob_pct": snap.get("win_prob_pct"),
+                "win_prob_reliability": snap.get("win_prob_reliability"),
+                "draw_and_prize_odds": snap.get("draw_and_prize_odds", {}),
+            },
+        }
+
+    def start_from_position(
+        self,
+        spec: dict[str, Any],
+        mode: str = "coaching",
+        ai_level: str = "strong",
+        hide_odds: bool = False,
+        seed: int | None = None,
+    ) -> dict[str, Any]:
+        """Launch a live playable match starting directly from a validated custom board position."""
+        import copy
+
+        player_deck = str(spec.get("player_deck", "mega_lucario_hariyama_las_vegas"))
+        opp_deck = str(spec.get("opp_deck", "dragapult_ex_las_vegas"))
+        if player_deck not in PLAYABLE_DECKS:
+            raise ValueError(f"Unknown player_deck: {player_deck}")
+        if opp_deck not in PLAYABLE_DECKS:
+            raise ValueError(f"Unknown opp_deck: {opp_deck}")
+        if mode not in ("coaching", "regular"):
+            raise ValueError(f"Unknown mode: {mode}")
+        if ai_level not in ("random", "basic", "strong"):
+            raise ValueError(f"Unknown ai_level: {ai_level}")
+
+        actual_seed = int(seed) if seed is not None else random.randint(1000, 999999)
+        d1_lines, d1_counts = load_config_deck_lines(player_deck)
+        d2_lines, d2_counts = load_config_deck_lines(opp_deck)
+
+        self.player_deck_key = player_deck
+        self.opp_deck_key = opp_deck
+        self.player_counts = d1_counts
+        self.opp_counts = d2_counts
+        self.mode = mode
+        self.ai_level = ai_level
+        self.bo3 = False
+        self.hide_odds = bool(hide_odds)
+
+        d1_name = PLAYABLE_DECKS[player_deck]["label"]
+        d2_name = PLAYABLE_DECKS[opp_deck]["label"]
+
+        self.match = BestOfThreeMatch(
+            deck1_lines=d1_lines,
+            deck2_lines=d2_lines,
+            base_seed=actual_seed,
+            mode=mode,
+            deck1_name=d1_name,
+            deck2_name=d2_name,
+        )
+        self.match.game_number = 1
+        self.ai = BaselineAgent(level=ai_level, seed=actual_seed + 17)
+        self.coach_ai = BaselineAgent(level="strong", seed=actual_seed + 99)
+
+        self.session = EngineSession(
+            deck1_lines=d1_lines,
+            deck2_lines=d2_lines,
+            seed=actual_seed,
+            mode=mode,
+            clock=self.match.clock,
+            deck1_name=d1_name,
+            deck2_name=d2_name,
+            initial_position_spec=copy.deepcopy(spec),
+        )
+        self.recorded_outcome = None
+        self.last_coach_note = None
+        self.pre_move_advice = None
+        self.last_played_trainer = None
+        pos_title = str(spec.get("name") or "Custom Board Position")
+        self.event_log = [
+            {
+                "actor": "SYS",
+                "text": f"Loaded custom position '{pos_title}' (Turn {self.session.env.gamestate.turn_number}, AI:{ai_level}).",
+            }
+        ]
+        self._auto_advance_ai()
+        return self.build_state_payload()
