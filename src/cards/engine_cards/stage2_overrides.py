@@ -1,4 +1,6 @@
 from __future__ import annotations
+from ptcg.core.card import Card
+import inspect
 
 import copy
 
@@ -187,6 +189,24 @@ class TWM200DragapultEXFixed(PokemonCard):
             next_turn(state)
 
 
+
+
+class _AdrenaBrainCounterChoice(Card):
+    """Virtual choice token for selecting 1, 2, or 3 damage counters in Adrena-Brain."""
+
+    def __init__(self, count: int) -> None:
+        super().__init__()
+        self.damage_counters = int(count)
+        self.id = f"ADRENA-{count}"
+        noun = "counter" if count == 1 else "counters"
+        self.name = f"Move {count} damage {noun} ({count * 10} dmg)"
+
+    def get_actions(self, state):
+        return []
+
+    def reduce_action(self, action, state):
+        return None
+
 class TWM095MunkidoriFixed(PokemonCard):
     """Munkidori with accurate Adrena-Brain damage-counter math and Mind Bend Confusion."""
 
@@ -269,7 +289,7 @@ class TWM095MunkidoriFixed(PokemonCard):
 
         return actions
 
-    def reduce_action(self, action, state):
+    def _orig_reduce_action(self, action, state):
         if isinstance(action, PlayPokemonAction):
             reduce_play_pokemon_action(action, state)
 
@@ -312,6 +332,84 @@ class TWM095MunkidoriFixed(PokemonCard):
                 )
 
             self.abilityUsed = True
+
+    def reduce_action(self, action, state):
+        from ptcg.core.action import UseAbilityAction, choose_card_actions
+        from ptcg.core.reducer import _handle_knockout, reduce_choose_card_actions
+        from ptcg.utils.utils import current_all_pokemon, current_player, opponent_player
+
+        if not isinstance(action, UseAbilityAction):
+            res = self._orig_reduce_action(action, state)
+            if inspect.isgenerator(res):
+                yield from res
+            return
+
+        player = current_player(state)
+        opponent = opponent_player(state)
+        damaged_allies = [
+            m for m in current_all_pokemon(state)
+            if int(getattr(m, 'max_hp', type(m)().hp)) - int(m.hp) > 0
+        ]
+        opp_mons = list(opponent.active) + list(opponent.bench)
+        if not damaged_allies or not opp_mons:
+            self.abilityUsed = True
+            return
+
+        src_spec = choose_card_actions(
+            player.id,
+            player.id,
+            1,
+            1,
+            damaged_allies,
+            indexed=True,
+            tips='Adrena-Brain: Choose 1 of your Pokemon to move damage counters from.',
+            source=self,
+        )
+        src_mon = (yield from reduce_choose_card_actions(src_spec, state))[0]
+
+        dst_spec = choose_card_actions(
+            player.id,
+            opponent.id,
+            1,
+            1,
+            opp_mons,
+            indexed=True,
+            tips="Adrena-Brain: Choose 1 of your opponent's Pokemon to move damage counters to.",
+            source=self,
+        )
+        dst_mon = (yield from reduce_choose_card_actions(dst_spec, state))[0]
+
+        src_max_hp = int(getattr(src_mon, 'max_hp', type(src_mon)().hp))
+        avail_counters = max(0, (src_max_hp - int(src_mon.hp)) // 10)
+        max_counters = min(3, avail_counters)
+        if max_counters <= 0:
+            self.abilityUsed = True
+            return
+
+        if max_counters == 1:
+            counters_to_move = 1
+        else:
+            amt_options = [_AdrenaBrainCounterChoice(c) for c in range(max_counters, 0, -1)]
+            amt_spec = choose_card_actions(
+                player.id,
+                player.id,
+                1,
+                1,
+                amt_options,
+                indexed=False,
+                tips=f'Adrena-Brain: Choose how many damage counters to move from {src_mon.name} to {dst_mon.name} (up to {max_counters}).',
+                source=self,
+            )
+            picked_amt = (yield from reduce_choose_card_actions(amt_spec, state))[0]
+            counters_to_move = int(picked_amt.damage_counters)
+
+        move_dmg = counters_to_move * 10
+        src_mon.hp = min(src_max_hp, int(src_mon.hp) + move_dmg)
+        dst_mon.hp = int(dst_mon.hp) - move_dmg
+        self.abilityUsed = True
+
+        if dst_mon.hp <= 0:
+            yield from _handle_knockout(dst_mon, player, opponent, state)
 
 
 class TEF129DudunsparceFixed(PokemonCard):

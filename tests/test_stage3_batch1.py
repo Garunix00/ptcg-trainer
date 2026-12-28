@@ -203,3 +203,82 @@ def test_ui_drakloak_disambiguation_gravity_mountain_hp_prizes_and_full_log() ->
     match_manager.event_log = [{"actor": "SYS", "text": f"event {i}"} for i in range(65)]
     log_payload = match_manager.build_state_payload()
     assert len(log_payload["event_log"]) == 65
+
+
+def test_munkidori_adrena_brain_allows_choosing_1_2_or_3_damage_counters() -> None:
+    import random
+    from ptcg.core.action import UseAbilityAction
+    from ptcg.core.card_registry import registry
+    from ptcg.core.deck import Deck
+    from ptcg.core.enums import CardPosition, CardType, PlayerId, PokemonPosition
+    from ptcg.core.player import Player
+    from ptcg.core.state import State
+
+    def _run_munki(pick_counters: int, src_damage: int = 30) -> tuple[int, int, list[str]]:
+        dummy = registry.get("SVE-007")
+        p1 = Player(Deck([dummy() for _ in range(60)]))
+        p2 = Player(Deck([dummy() for _ in range(60)]))
+        p1.id, p2.id = PlayerId.PLAYER1, PlayerId.PLAYER2
+        for _ in range(2):
+            c1, c2 = dummy(), dummy()
+            c1.cardPosition = CardPosition.PRIZE
+            c2.cardPosition = CardPosition.PRIZE
+            p1.prize.append(c1)
+            p2.prize.append(c2)
+
+        munki = registry.get("TWM-095")()
+        munki.energy = [CardType.DARK]
+        munki.attachment = [registry.get("SVE-007")()]
+        src_drak = registry.get("TWM-129")()
+        src_drak.hp = 90 - src_damage  # 90 max HP
+        opp_budew = registry.get("ASC-016")()  # 30 HP
+
+        p1.active = [src_drak]
+        p1.bench = [munki]
+        p2.active = [opp_budew]
+        p2.bench = [registry.get("TWM-128")()]
+        for m in p1.active:
+            m.position, m.cardPosition, m.index = PokemonPosition.ACTIVE, CardPosition.ACTIVE, 1
+        for m in p1.bench:
+            m.position, m.cardPosition, m.index = PokemonPosition.BENCH, CardPosition.BENCH, 1
+        for m in p2.active:
+            m.position, m.cardPosition, m.index = PokemonPosition.ACTIVE, CardPosition.ACTIVE, 1
+        for m in p2.bench:
+            m.position, m.cardPosition, m.index = PokemonPosition.BENCH, CardPosition.BENCH, 1
+
+        state = State(p1, p2, rng=random.Random(1))
+        state.turn = PlayerId.PLAYER1
+        ab_act = next(a for a in munki.get_actions(state) if isinstance(a, UseAbilityAction))
+
+        seen_counter_labels: list[str] = []
+        gen = munki.reduce_action(ab_act, state)
+        step = next(gen)
+        while True:
+            _obs, _r, _done, info = step
+            avail = info["raw_available_actions"]
+            if avail and avail[0].chosen and hasattr(avail[0].chosen[0], "damage_counters"):
+                seen_counter_labels = [a.chosen[0].name for a in avail]
+                choice = next(a for a in avail if a.chosen[0].damage_counters == pick_counters)
+            else:
+                choice = avail[0]
+            try:
+                step = gen.send(choice)
+            except StopIteration:
+                break
+        return src_drak.hp, (0 if opp_budew in p2.discard else opp_budew.hp), seen_counter_labels
+
+    # Source has 30 damage -> all 3 options (30, 20, 10) offered!
+    s_hp1, o_hp1, labels3 = _run_munki(pick_counters=1, src_damage=30)
+    assert len(labels3) == 3
+    assert s_hp1 == 70 and o_hp1 == 20  # Moved 10: Budew survives at 20 HP!
+
+    s_hp2, o_hp2, _ = _run_munki(pick_counters=2, src_damage=30)
+    assert s_hp2 == 80 and o_hp2 == 10  # Moved 20: Budew survives at 10 HP!
+
+    s_hp3, o_hp3, _ = _run_munki(pick_counters=3, src_damage=30)
+    assert s_hp3 == 90 and o_hp3 == 0   # Moved 30: Budew KO'd!
+
+    # Source has only 10 damage -> skips counter prompt and moves 10 immediately
+    s_hp_auto, o_hp_auto, labels1 = _run_munki(pick_counters=1, src_damage=10)
+    assert labels1 == []
+    assert s_hp_auto == 90 and o_hp_auto == 20

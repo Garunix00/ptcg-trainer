@@ -240,6 +240,10 @@ class EngineSession:
         return base_dmg, final_dmg, mods
 
     def describe_action(self, action: Any) -> str:
+        if type(action).__name__ == "ChooseCardAction":
+            chosen = getattr(action, "chosen", [])
+            if len(chosen) == 1 and hasattr(chosen[0], "damage_counters"):
+                return str(chosen[0].name)
         if hasattr(action, "to_nl"):
             try:
                 base_label = str(action.to_nl())

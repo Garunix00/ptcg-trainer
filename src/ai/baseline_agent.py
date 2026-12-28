@@ -202,6 +202,10 @@ class BaselineAgent:
         elif my_active_name == "Hariyama" and my_active_e >= 3:
             est_dmg = 210
 
+        # 0. Adrena-Brain counter-count selection (1, 2, or 3 counters)
+        if len(chosen) == 1 and hasattr(chosen[0], "damage_counters"):
+            return float(chosen[0].damage_counters) * 10.0
+
         # 1. Opening active selection
         if "game start" in tips:
             name = getattr(chosen[0], "name", "") if chosen else ""
