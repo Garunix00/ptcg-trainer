@@ -15,6 +15,8 @@ from ptcg.core.action import AttackAction
 from ptcg.core.card import Card, PokemonCard
 from ptcg.core.card_registry import CardList, _CardMeta, _normalize_name, registry
 from ptcg.core.enums import CardPosition, CardType, PokemonPosition, Stage
+from ptcg.core.envs import PokemonTCG
+from ptcg.core.player import Player
 
 _REGISTERED = False
 _HOOKS_INSTALLED = False
@@ -57,6 +59,8 @@ def _install_engine_hooks() -> None:
     orig_next_turn = ptcg_utils.next_turn
     orig_switch_pokemon = ptcg_utils.switch_pokemon
     orig_move_pokemon = ptcg_utils.move_pokemon
+    orig_player_get_actions = Player.get_actions
+    orig_determine_first = PokemonTCG._determine_first_player
 
     def wrapped_play_pokemon(action, state):
         orig_play_pokemon(action, state)
@@ -132,8 +136,46 @@ def _install_engine_hooks() -> None:
     ptcg_utils.get_effective_retreat_cost = wrapped_retreat_cost
     ptcg_ability_handler.trigger_attack_abilities = wrapped_trigger_attack
     ptcg_utils.next_turn = wrapped_next_turn
+    def wrapped_player_get_actions(self, state):
+        actions = orig_player_get_actions(self, state)
+        if self.firstTurn and getattr(state, "turn_number", 0) >= 1:
+            # Official PTCG rules: going-second player CAN attack on their first turn
+            # (evolution stays blocked by self.firstTurn and pokemon.firstTurnPlayed).
+            existing = set(actions)
+            extra_attacks = []
+            for card in self.active:
+                for act in card.get_actions(state):
+                    if isinstance(act, AttackAction) and act not in existing:
+                        extra_attacks.append(act)
+                        existing.add(act)
+            if extra_attacks:
+                if actions and type(actions[-1]).__name__ == "PassTurn":
+                    actions = actions[:-1] + extra_attacks + [actions[-1]]
+                else:
+                    actions = actions + extra_attacks
+        elif self.firstTurn and getattr(state, "turn_number", 0) == 0:
+            # Going-first player cannot attack on Turn 0 (including Tool attacks).
+            actions = [a for a in actions if not isinstance(a, AttackAction)]
+        return actions
+
+    def wrapped_determine_first(self):
+        orig_determine_first(self)
+        first_player = ptcg_utils.current_player(self.gamestate)
+        if first_player.left:
+            ptcg_utils.move_cards(
+                first_player.left[0],
+                (first_player.id, CardPosition.LEFT),
+                (first_player.id, CardPosition.HAND),
+                self.gamestate,
+            )
+            self.gamestate.auto_events.append(
+                f"{first_player.id.name} goes first and drew 1 card for Turn 1."
+            )
+
     ptcg_utils.switch_pokemon = wrapped_switch_pokemon
     ptcg_utils.move_pokemon = wrapped_move_pokemon
+    Player.get_actions = wrapped_player_get_actions
+    PokemonTCG._determine_first_player = wrapped_determine_first
 
     replacements = [
         ("reduce_play_pokemon_action", orig_play_pokemon, wrapped_play_pokemon),

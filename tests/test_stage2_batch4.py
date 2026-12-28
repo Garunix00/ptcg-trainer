@@ -121,3 +121,60 @@ def test_strong_baseline_ai_beats_random_and_bo3_match_runs() -> None:
     g1.winner = PlayerId.PLAYER1
     bo3.record_game_result(g1)
     assert bo3.p1_wins == 1 and not bo3.is_match_over
+
+
+def test_going_first_and_going_second_turn_rules() -> None:
+    """Verify official Turn 1 rules: P1 draws & cannot attack; P2 draws & CAN attack (no evolving)."""
+    from ptcg.core.action import AttackAction, EvolvePokemonAction, PassTurn
+    from ptcg.core.card_registry import registry
+    from ptcg.core.enums import CardType
+
+    d_luc, _ = load_config_deck_lines("mega_lucario_hariyama_las_vegas")
+    d_pult, _ = load_config_deck_lines("dragapult_ex_las_vegas")
+
+    session = EngineSession(d_luc, d_pult, seed=2027, mode="coaching")
+    # Pick initial Active Pokemon for both players
+    session.step_index(0)
+    session.step_index(0)
+
+    state = session.env.gamestate
+    first_id = session.acting_player
+    first_p = state.player1 if first_id == PlayerId.PLAYER1 else state.player2
+    second_p = state.player2 if first_id == PlayerId.PLAYER1 else state.player1
+
+    # Turn 0 (going first): drew 1 card -> 7 cards in hand, 46 in deck
+    assert state.turn_number == 0
+    assert len(first_p.hand) == 7
+    assert len(first_p.left) == 46
+
+    # Even with Energy on Active, going-first player CANNOT attack on Turn 0
+    saved_energy = list(first_p.active[0].energy)
+    first_p.active[0].energy.extend([CardType.FIGHTING, CardType.FIRE, CardType.PSYCHIC, CardType.DARK])
+    t0_actions = first_p.get_actions(state)
+    assert not any(isinstance(a, AttackAction) for a in t0_actions)
+    first_p.active[0].energy = saved_energy
+
+    # Pass Turn 0 -> Turn 1 (going second)
+    pass_idx = next(i for i, a in enumerate(session.available_actions) if isinstance(a, PassTurn))
+    session.step_index(pass_idx)
+
+    assert state.turn_number == 1
+    assert len(second_p.hand) == 7
+    assert len(second_p.left) == 46
+
+    # Put Riolu with 1 Fighting Energy in Active + Mega Lucario ex in hand for going-second player
+    riolu = registry.get("ASC-112")()
+    riolu.energy = [CardType.FIGHTING]
+    riolu.position = second_p.active[0].position
+    riolu.cardPosition = second_p.active[0].cardPosition
+    riolu.index = 1
+    second_p.active[0] = riolu
+    second_p.hand.append(registry.get("MEG-077")())
+
+    t1_actions = second_p.get_actions(state)
+    # Going-second player CAN attack with Riolu on Turn 1, but still CANNOT evolve!
+    assert any(
+        isinstance(a, AttackAction) and a.attack.name == "Accelerating Stab"
+        for a in t1_actions
+    )
+    assert not any(isinstance(a, EvolvePokemonAction) for a in t1_actions)
