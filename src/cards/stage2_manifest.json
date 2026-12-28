@@ -19,8 +19,8 @@
     "stage": null,
     "evolve_from": null,
     "retreat": null,
-    "implemented_in_engine": false,
-    "verified_by_unit_test": false,
+    "implemented_in_engine": true,
+    "verified_by_unit_test": true,
     "spec_unit_tested": true
   },
   "Fighting Gong": {
@@ -67,8 +67,8 @@
     "stage": null,
     "evolve_from": null,
     "retreat": null,
-    "implemented_in_engine": false,
-    "verified_by_unit_test": false,
+    "implemented_in_engine": true,
+    "verified_by_unit_test": true,
     "spec_unit_tested": true
   },
   "Lillie's Determination": {
@@ -127,8 +127,8 @@
     "stage": "Basic",
     "evolve_from": null,
     "retreat": 1,
-    "implemented_in_engine": false,
-    "verified_by_unit_test": false,
+    "implemented_in_engine": true,
+    "verified_by_unit_test": true,
     "spec_unit_tested": true
   },
   "Pok\u00e9 Pad": {
@@ -139,8 +139,8 @@
     "stage": null,
     "evolve_from": null,
     "retreat": null,
-    "implemented_in_engine": false,
-    "verified_by_unit_test": false,
+    "implemented_in_engine": true,
+    "verified_by_unit_test": true,
     "spec_unit_tested": true
   },
   "Premium Power Pro": {
@@ -175,8 +175,8 @@
     "stage": null,
     "evolve_from": null,
     "retreat": null,
-    "implemented_in_engine": false,
-    "verified_by_unit_test": false,
+    "implemented_in_engine": true,
+    "verified_by_unit_test": true,
     "spec_unit_tested": true
   },
   "Rosa's Encouragement": {
@@ -187,8 +187,8 @@
     "stage": null,
     "evolve_from": null,
     "retreat": null,
-    "implemented_in_engine": false,
-    "verified_by_unit_test": false,
+    "implemented_in_engine": true,
+    "verified_by_unit_test": true,
     "spec_unit_tested": true
   },
   "Shaymin": {
@@ -199,8 +199,8 @@
     "stage": "Basic",
     "evolve_from": null,
     "retreat": 1,
-    "implemented_in_engine": false,
-    "verified_by_unit_test": false,
+    "implemented_in_engine": true,
+    "verified_by_unit_test": true,
     "spec_unit_tested": true
   },
   "Solrock": {

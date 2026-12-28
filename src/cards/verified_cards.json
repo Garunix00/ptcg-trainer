@@ -56,6 +56,14 @@
     ],
     "override": true
   },
+  "Crushing Hammer": {
+    "audit": "stage2_batch2",
+    "engine_ids": [
+      "POR-071",
+      "SVI-168"
+    ],
+    "override": false
+  },
   "Dragapult ex": {
     "audit": "stage2_batch1",
     "engine_ids": [
@@ -100,11 +108,27 @@
     ],
     "override": true
   },
+  "Judge": {
+    "audit": "stage2_batch2",
+    "engine_ids": [
+      "POR-076",
+      "SVI-176"
+    ],
+    "override": false
+  },
   "Lillie's Determination": {
     "audit": "stage2_batch1",
     "engine_ids": [
       "ASC-192",
       "MEG-119"
+    ],
+    "override": false
+  },
+  "Meowth ex": {
+    "audit": "stage2_batch2",
+    "engine_ids": [
+      "POR-062",
+      "POR-121"
     ],
     "override": false
   },
@@ -122,10 +146,41 @@
     ],
     "override": false
   },
+  "Pok\u00e9 Pad": {
+    "audit": "stage2_batch2",
+    "engine_ids": [
+      "POR-081",
+      "ASC-198"
+    ],
+    "override": false
+  },
+  "Risky Ruins": {
+    "audit": "stage2_batch2",
+    "engine_ids": [
+      "MEG-127"
+    ],
+    "override": false
+  },
+  "Rosa's Encouragement": {
+    "audit": "stage2_batch2",
+    "engine_ids": [
+      "POR-084",
+      "POR-123"
+    ],
+    "override": false
+  },
   "Secret Box": {
     "audit": "stage2_batch1",
     "engine_ids": [
       "TWM-163"
+    ],
+    "override": false
+  },
+  "Shaymin": {
+    "audit": "stage2_batch2",
+    "engine_ids": [
+      "DRI-010",
+      "DRI-185"
     ],
     "override": false
   },
