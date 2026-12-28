@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PTCG Trainer - Local Playmat & Live Coach</title>
-  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="/static/styles.css?v=4" />
 </head>
 <body>
   <header class="topbar">
@@ -50,6 +50,7 @@
     <label><input type="checkbox" id="chkHideOdds" /> Hide Odds</label>
     <label>Seed <input type="number" id="inpSeed" placeholder="Random" style="width:90px;" /></label>
     <button id="btnStartMatch" class="primary">Start New Match</button>
+    <span id="uiMsg" style="font-size:12px;color:#fde68a;font-weight:600;">Loading JS...</span>
     <span id="artStatus" style="font-size:11px;color:#94a3b8;"></span>
   </section>
 
@@ -148,6 +149,12 @@
     </div>
   </div>
 
-  <script src="/static/app.js"></script>
+  <script>
+  window.addEventListener('error', function(e) {
+    var el = document.getElementById('uiMsg');
+    if (el) { el.style.color = '#fca5a5'; el.textContent = 'JS Error: ' + e.message + ' @ line ' + e.lineno + ':' + e.colno; }
+  });
+</script>
+<script src="/static/app.js?v=4" onerror="var el=document.getElementById('uiMsg'); if(el){el.style.color='#fca5a5'; el.textContent='Failed to load /static/app.js';}"></script>
 </body>
 </html>

@@ -14,6 +14,7 @@ TODO_CARDS_PATH = CACHE_DIR / "stage2_todo_cards.json"
 _PREFIX_MAP_CACHE: dict[str, list[str]] | None = None
 _NAME_ID_CACHE: dict[str, str] | None = None
 _INDEX_CACHE: dict[str, Any] | None = None
+_INDEX_MTIME: float | None = None
 
 
 def _load_prefix_map() -> dict[str, list[str]]:
@@ -53,22 +54,26 @@ def _load_name_ids() -> dict[str, str]:
 
 
 def _load_index() -> dict[str, Any]:
-    global _INDEX_CACHE
-    if _INDEX_CACHE is not None:
-        return _INDEX_CACHE
+    global _INDEX_CACHE, _INDEX_MTIME
     if INDEX_PATH.exists():
+        mtime = INDEX_PATH.stat().st_mtime
+        if _INDEX_CACHE is not None and _INDEX_MTIME == mtime:
+            return _INDEX_CACHE
         try:
             _INDEX_CACHE = json.loads(INDEX_PATH.read_text(encoding="utf-8"))
+            _INDEX_MTIME = mtime
             return _INDEX_CACHE
         except Exception:
             pass
     _INDEX_CACHE = {"by_id": {}, "by_name": {}}
+    _INDEX_MTIME = None
     return _INDEX_CACHE
 
 
 def reload_art_cache() -> None:
-    global _INDEX_CACHE
+    global _INDEX_CACHE, _INDEX_MTIME
     _INDEX_CACHE = None
+    _INDEX_MTIME = None
 
 
 def resolve_card_image_url(
@@ -93,10 +98,19 @@ def resolve_card_image_url(
             return f"/cards-img/{fname}"
 
     low_name = (name or "").strip().lower()
-    if low_name and low_name in idx.get("by_name", {}):
-        fname = idx["by_name"][low_name]
-        if (CACHE_DIR / fname).exists():
-            return f"/cards-img/{fname}"
+    name_variants = []
+    if low_name:
+        name_variants.append(low_name)
+        if low_name.startswith("basic "):
+            name_variants.append(low_name.removeprefix("basic ").strip())
+        elif low_name.endswith(" energy"):
+            name_variants.append(f"basic {low_name}")
+
+    for variant in name_variants:
+        if variant in idx.get("by_name", {}):
+            fname = idx["by_name"][variant]
+            if (CACHE_DIR / fname).exists():
+                return f"/cards-img/{fname}"
 
     if sc and num:
         for prefix in _load_prefix_map().get(sc, []):
@@ -105,11 +119,12 @@ def resolve_card_image_url(
                 if (CACHE_DIR / fname).exists():
                     return f"/cards-img/{fname}"
 
-    todo_id = _load_name_ids().get(low_name)
-    if todo_id:
-        fname = f"{todo_id}.webp"
-        if (CACHE_DIR / fname).exists():
-            return f"/cards-img/{fname}"
+    for variant in name_variants:
+        todo_id = _load_name_ids().get(variant)
+        if todo_id:
+            fname = f"{todo_id}.webp"
+            if (CACHE_DIR / fname).exists():
+                return f"/cards-img/{fname}"
 
     return None
 

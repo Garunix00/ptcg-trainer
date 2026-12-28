@@ -2,25 +2,38 @@ let currentState = null;
 let lastPromptTs = Date.now();
 let busy = false;
 
+function setUiMsg(msg, isError) {
+  const el = document.getElementById("uiMsg");
+  if (!el) return;
+  el.textContent = msg || "";
+  el.style.color = isError ? "#fca5a5" : "#86efac";
+}
+
 async function apiPost(url, payload) {
   const res = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: payload ? JSON.stringify(payload) : "{}",
   });
-  const data = await res.json();
+  const raw = await res.text();
+  let data = {};
+  try {
+    data = raw ? JSON.parse(raw) : {};
+  } catch (_e) {
+    throw new Error("HTTP " + res.status + ": " + raw.slice(0, 180));
+  }
   if (!res.ok) {
-    throw new Error(data.detail || "Request failed");
+    throw new Error(data.detail || ("HTTP " + res.status));
   }
   return data;
 }
 
 function escapeHtml(str) {
-  return String(str ?? "")
-    .replace(/&/g, "&")
-    .replace(/</g, "<")
-    .replace(/>/g, ">")
-    .replace(/"/g, """);
+  return String(str == null ? "" : str)
+    .replace(/&/g, "\x26amp;")
+    .replace(/</g, "\x26lt;")
+    .replace(/>/g, "\x26gt;")
+    .replace(/"/g, "\x26quot;");
 }
 
 function energyClass(e) {
@@ -76,7 +89,7 @@ function renderHandCard(card) {
 }
 
 function openDiscardModal(title, cards) {
-  document.getElementById("discardModalTitle").textContent = `${title} (${cards.length} cards)`;
+  document.getElementById("discardModalTitle").textContent = title + " (" + cards.length + " cards)";
   const body = document.getElementById("discardModalBody");
   if (!cards.length) {
     body.innerHTML = "<span style='color:#94a3b8;'>Discard pile is empty.</span>";
@@ -93,7 +106,7 @@ function renderState(st) {
   if (st.meta && typeof st.meta.cached_images === "number") {
     document.getElementById("artStatus").textContent =
       st.meta.cached_images > 0
-        ? `Cached card images: ${st.meta.cached_images}`
+        ? "Cached card images: " + st.meta.cached_images
         : "Using offline card tiles (run scripts/cache_stage2_images.py for card art)";
   }
 
@@ -101,7 +114,6 @@ function renderState(st) {
     return;
   }
 
-  // Top pills
   const pills = [];
   pills.push(`<span class="pill ${st.mode}">${st.mode.toUpperCase()}</span>`);
   pills.push(`<span class="pill">Turn ${st.turn_number}</span>`);
@@ -113,7 +125,6 @@ function renderState(st) {
   pills.push(`<span class="pill">AI: ${escapeHtml(st.ai_level)}</span>`);
   document.getElementById("statusPills").innerHTML = pills.join("");
 
-  // Controls state
   const isCoach = st.mode === "coaching";
   document.getElementById("btnCoach").disabled = !isCoach || st.done || busy;
   document.getElementById("btnUndo").disabled = !isCoach || busy;
@@ -121,7 +132,6 @@ function renderState(st) {
   document.getElementById("chkLiveHideOdds").checked = Boolean(st.hide_odds);
   document.getElementById("chkLiveHideOdds").disabled = !isCoach;
 
-  // Winner banner
   const wb = document.getElementById("winnerBanner");
   if (st.done) {
     const nextBtn = st.can_next_bo3_game
@@ -133,8 +143,7 @@ function renderState(st) {
     wb.style.display = "none";
   }
 
-  // Opponent board
-  document.getElementById("oppTitle").textContent = `Opponent: ${st.match_score.deck2_name}`;
+  document.getElementById("oppTitle").textContent = "Opponent: " + st.match_score.deck2_name;
   document.getElementById("oppStats").innerHTML = `
     <span>Prizes: <b>${st.opponent.prize_count}</b></span>
     <span>Hand: <b>${st.opponent.hand_count}</b></span>
@@ -146,15 +155,13 @@ function renderState(st) {
   document.getElementById("oppBench").innerHTML =
     st.opponent.bench.map((m) => renderPokemonCard(m, false)).join("") || "<span style='color:#64748b;'>Empty</span>";
 
-  // Center stadium & buff bar
   const stad = st.stadium && st.stadium.length ? st.stadium[0].name : "None";
   document.getElementById("stadiumBox").innerHTML = `Stadium: <b>${escapeHtml(stad)}</b>`;
   const buff = st.self.fighting_damage_bonus || 0;
   document.getElementById("buffBox").innerHTML =
     buff > 0 ? `<span class="pill buff">Active Buff: +${buff} Fighting Damage (Premium Power Pro)</span>` : "";
 
-  // Your board
-  document.getElementById("yourTitle").textContent = `You: ${st.match_score.deck1_name}`;
+  document.getElementById("yourTitle").textContent = "You: " + st.match_score.deck1_name;
   document.getElementById("yourStats").innerHTML = `
     <span>Prizes: <b>${st.self.prize_count}</b></span>
     <span>Deck: <b>${st.self.deck_count}</b></span>
@@ -165,11 +172,9 @@ function renderState(st) {
   document.getElementById("yourBench").innerHTML =
     st.self.bench.map((m) => renderPokemonCard(m, false)).join("") || "<span style='color:#64748b;'>Empty</span>";
 
-  // Hand
-  document.getElementById("handCountLabel").textContent = `${st.self.hand_count} card(s)`;
+  document.getElementById("handCountLabel").textContent = st.self.hand_count + " card(s)";
   document.getElementById("yourHand").innerHTML = st.self.hand.map(renderHandCard).join("");
 
-  // Prompt & Legal Actions
   const pb = document.getElementById("promptBanner");
   if (st.prompt_tips) {
     pb.textContent = "PROMPT: " + st.prompt_tips;
@@ -181,7 +186,7 @@ function renderState(st) {
   const recIdx =
     st.coach && st.coach.pre_move_advice ? st.coach.pre_move_advice.action_index : null;
   const actions = st.legal_actions || [];
-  document.getElementById("actionCount").textContent = `${actions.length} distinct move(s)`;
+  document.getElementById("actionCount").textContent = actions.length + " distinct move(s)";
   const grid = document.getElementById("actionsGrid");
   if (st.done) {
     grid.innerHTML = "<span style='color:#94a3b8;'>Game over. Start a new match or next Bo3 game.</span>";
@@ -195,10 +200,8 @@ function renderState(st) {
       .join("");
   }
 
-  // Coach Sidebar
   renderCoach(st);
 
-  // Event Log
   const logEl = document.getElementById("eventLog");
   logEl.innerHTML = (st.event_log || [])
     .map((e) => `<div class="log-line log-${escapeHtml(e.actor)}">[${escapeHtml(e.actor)}] ${escapeHtml(e.text)}</div>`)
@@ -289,7 +292,9 @@ function renderCoach(st) {
 }
 
 async function startMatch() {
+  if (busy) return;
   busy = true;
+  setUiMsg("Starting match...", false);
   try {
     const rawSeed = document.getElementById("inpSeed").value.trim();
     const payload = {
@@ -303,10 +308,11 @@ async function startMatch() {
     };
     const st = await apiPost("/api/match/new", payload);
     busy = false;
+    setUiMsg("Match running", false);
     renderState(st);
   } catch (err) {
     busy = false;
-    alert("Could not start match: " + err.message);
+    setUiMsg("Error: " + err.message, true);
   }
 }
 
@@ -320,7 +326,7 @@ async function sendAction(idx) {
     renderState(st);
   } catch (err) {
     busy = false;
-    alert("Action error: " + err.message);
+    setUiMsg("Action error: " + err.message, true);
   }
 }
 
@@ -333,7 +339,7 @@ async function askCoach() {
     renderState(res.state);
   } catch (err) {
     busy = false;
-    alert(err.message);
+    setUiMsg("Coach error: " + err.message, true);
   }
 }
 
@@ -346,18 +352,18 @@ async function doUndo() {
     renderState(st);
   } catch (err) {
     busy = false;
-    alert(err.message);
+    setUiMsg("Undo error: " + err.message, true);
   }
 }
 
 async function saveReplay() {
   try {
     const res = await apiPost("/api/match/save-replay");
-    alert("Saved replay: " + res.filename);
+    setUiMsg("Saved replay: " + res.filename, false);
     const st = await (await fetch("/api/match/state")).json();
     renderState(st);
   } catch (err) {
-    alert(err.message);
+    setUiMsg("Save error: " + err.message, true);
   }
 }
 
@@ -366,27 +372,34 @@ async function startNextBo3Game() {
     const st = await apiPost("/api/match/next-game");
     renderState(st);
   } catch (err) {
-    alert(err.message);
+    setUiMsg("Next game error: " + err.message, true);
   }
 }
 
-document.getElementById("btnStartMatch").addEventListener("click", startMatch);
-document.getElementById("btnCoach").addEventListener("click", askCoach);
-document.getElementById("btnUndo").addEventListener("click", doUndo);
-document.getElementById("btnSaveReplay").addEventListener("click", saveReplay);
-document.getElementById("chkLiveHideOdds").addEventListener("change", async (e) => {
-  const st = await apiPost("/api/match/toggle-odds", { hide_odds: e.target.checked });
-  renderState(st);
-});
-document.getElementById("btnCloseModal").addEventListener("click", () => {
-  document.getElementById("discardModal").classList.remove("open");
-});
+async function initApp() {
+  document.getElementById("btnStartMatch").addEventListener("click", startMatch);
+  document.getElementById("btnCoach").addEventListener("click", askCoach);
+  document.getElementById("btnUndo").addEventListener("click", doUndo);
+  document.getElementById("btnSaveReplay").addEventListener("click", saveReplay);
+  document.getElementById("chkLiveHideOdds").addEventListener("change", async (e) => {
+    const st = await apiPost("/api/match/toggle-odds", { hide_odds: e.target.checked });
+    renderState(st);
+  });
+  document.getElementById("btnCloseModal").addEventListener("click", () => {
+    document.getElementById("discardModal").classList.remove("open");
+  });
 
-window.addEventListener("DOMContentLoaded", async () => {
+  setUiMsg("UI Ready", false);
   try {
     const st = await (await fetch("/api/match/state")).json();
     renderState(st);
   } catch (e) {
-    console.error(e);
+    setUiMsg("Init error: " + e.message, true);
   }
-});
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", initApp);
+} else {
+  initApp();
+}

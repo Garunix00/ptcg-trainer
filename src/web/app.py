@@ -2,13 +2,18 @@ from __future__ import annotations
 
 import html
 import json
+import mimetypes
+
+mimetypes.add_type("application/javascript", ".js")
+mimetypes.add_type("text/css", ".css")
+mimetypes.add_type("image/webp", ".webp")
 import re
 import sys
 from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -41,6 +46,25 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 STATIC_DIR.mkdir(parents=True, exist_ok=True)
 
 app.mount("/cards-img", StaticFiles(directory=str(CACHE_DIR)), name="cards-img")
+@app.get("/static/app.js")
+def serve_app_js() -> Response:
+    js_file = STATIC_DIR / "app.js"
+    return Response(
+        content=js_file.read_text(encoding="utf-8"),
+        media_type="application/javascript; charset=utf-8",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@app.get("/static/styles.css")
+def serve_styles_css() -> Response:
+    css_file = STATIC_DIR / "styles.css"
+    return Response(
+        content=css_file.read_text(encoding="utf-8"),
+        media_type="text/css; charset=utf-8",
+        headers={"Cache-Control": "no-store"},
+    )
+
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 match_manager = WebMatchManager()
