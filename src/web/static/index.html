@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PTCG Trainer - Local Playmat & Live Coach</title>
-  <link rel="stylesheet" href="/static/styles.css?v=5" />
+  <link rel="stylesheet" href="/static/styles.css?v=6" />
 </head>
 <body>
   <header class="topbar">
@@ -58,45 +58,96 @@
     <section class="board-col">
       <div id="winnerBanner" class="winner-banner" style="display:none;"></div>
 
-      <div class="panel">
-        <div class="panel-header">
-          <span id="oppTitle">Opponent Board</span>
-          <div class="zone-stats" id="oppStats"></div>
+      <!-- PTCGL-STYLE PLAYMAT -->
+      <div class="playmat">
+        <div class="mat-side-bar">
+          <span id="oppTitle">Opponent</span>
+          <span id="oppHandBadge">Hand: <b>0</b></span>
         </div>
-        <div class="play-row">
-          <div class="slot-group">
-            <div class="slot-label">Active</div>
-            <div class="cards-strip" id="oppActive"></div>
+
+        <!-- Opponent Back Row: Prizes | 5-Slot Bench | Deck & Discard -->
+        <div class="mat-back-row">
+          <div class="side-zone opp-side" id="oppPrizesZone">
+            <div class="zone-count-tag">Prizes: 6</div>
           </div>
-          <div class="slot-group" style="flex:1;">
-            <div class="slot-label">Bench</div>
-            <div class="cards-strip" id="oppBench"></div>
+
+          <div class="bench-rack opp-rack">
+            <div class="rack-label">
+              <span>Opponent Bench</span>
+              <span id="oppBenchCount">0 / 5</span>
+            </div>
+            <div class="bench-grid" id="oppBench"></div>
           </div>
+
+          <div class="side-zone opp-side" id="oppPilesZone">
+            <div class="pile-pair">
+              <div class="pile-box"><div class="pile-num">0</div><div class="pile-lbl">Deck</div></div>
+              <div class="pile-box"><div class="pile-num">0</div><div class="pile-lbl">Discard</div></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Center Arena: Stadium (Left) | Active Clash (Center) | Trainer Play Zone (Right) -->
+        <div class="mat-arena">
+          <div class="arena-wing">
+            <div class="wing-title">Stadium</div>
+            <div class="table-card-slot" id="stadiumSlot">
+              <span style="color:#64748b;font-size:11px;">No Stadium</span>
+            </div>
+          </div>
+
+          <div class="active-clash">
+            <div class="active-holder">
+              <div class="wing-title" style="color:#fca5a5;">Opponent Active</div>
+              <div id="oppActive"></div>
+            </div>
+
+            <div class="vs-divider">ACTIVE SPOT</div>
+
+            <div class="active-holder">
+              <div id="yourActive"></div>
+              <div class="wing-title" style="color:#93c5fd;">Your Active</div>
+            </div>
+          </div>
+
+          <div class="arena-wing">
+            <div class="wing-title">Trainer Play Zone</div>
+            <div class="table-card-slot" id="trainerZone">
+              <span style="color:#64748b;font-size:11px;">Items & Supporters</span>
+            </div>
+            <div id="buffBox"></div>
+          </div>
+        </div>
+
+        <!-- Your Back Row: Prizes | 5-Slot Bench | Deck & Discard -->
+        <div class="mat-back-row">
+          <div class="side-zone you-side" id="yourPrizesZone">
+            <div class="zone-count-tag">Prizes: 6</div>
+          </div>
+
+          <div class="bench-rack you-rack">
+            <div class="rack-label">
+              <span>Your Bench</span>
+              <span id="yourBenchCount">0 / 5</span>
+            </div>
+            <div class="bench-grid" id="yourBench"></div>
+          </div>
+
+          <div class="side-zone you-side" id="yourPilesZone">
+            <div class="pile-pair">
+              <div class="pile-box"><div class="pile-num">0</div><div class="pile-lbl">Deck</div></div>
+              <div class="pile-box"><div class="pile-num">0</div><div class="pile-lbl">Discard</div></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="mat-side-bar">
+          <span id="yourTitle">You</span>
+          <span id="yourHandSummary">Hand: <b>0</b></span>
         </div>
       </div>
 
-      <div class="center-strip" id="centerStrip">
-        <div id="stadiumBox">Stadium: <b>None</b></div>
-        <div id="buffBox"></div>
-      </div>
-
-      <div class="panel">
-        <div class="panel-header">
-          <span id="yourTitle">Your Board</span>
-          <div class="zone-stats" id="yourStats"></div>
-        </div>
-        <div class="play-row">
-          <div class="slot-group">
-            <div class="slot-label">Active</div>
-            <div class="cards-strip" id="yourActive"></div>
-          </div>
-          <div class="slot-group" style="flex:1;">
-            <div class="slot-label">Bench</div>
-            <div class="cards-strip" id="yourBench"></div>
-          </div>
-        </div>
-      </div>
-
+      <!-- Legal Actions -->
       <div class="panel">
         <div class="panel-header">
           <span>Legal Actions</span>
@@ -108,6 +159,7 @@
         </div>
       </div>
 
+      <!-- Your Hand -->
       <div class="panel">
         <div class="panel-header">
           <span>Your Hand</span>
@@ -151,11 +203,11 @@
   </div>
 
   <script>
-  window.addEventListener('error', function(e) {
-    var el = document.getElementById('uiMsg');
-    if (el) { el.style.color = '#fca5a5'; el.textContent = 'JS Error: ' + e.message + ' @ line ' + e.lineno + ':' + e.colno; }
-  });
-</script>
-<script src="/static/app.js?v=5" onerror="var el=document.getElementById('uiMsg'); if(el){el.style.color='#fca5a5'; el.textContent='Failed to load /static/app.js';}"></script>
+    window.addEventListener('error', function(e) {
+      var el = document.getElementById('uiMsg');
+      if (el) { el.style.color = '#fca5a5'; el.textContent = 'JS Error: ' + e.message + ' @ line ' + e.lineno + ':' + e.colno; }
+    });
+  </script>
+  <script src="/static/app.js?v=6" onerror="var el=document.getElementById('uiMsg'); if(el){el.style.color='#fca5a5'; el.textContent='Failed to load /static/app.js';}"></script>
 </body>
 </html>

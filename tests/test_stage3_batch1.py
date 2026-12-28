@@ -282,3 +282,20 @@ def test_munkidori_adrena_brain_allows_choosing_1_2_or_3_damage_counters() -> No
     s_hp_auto, o_hp_auto, labels1 = _run_munki(pick_counters=1, src_damage=10)
     assert labels1 == []
     assert s_hp_auto == 90 and o_hp_auto == 20
+
+
+def test_ptcgl_playmat_zones_and_last_played_trainer_tracking() -> None:
+    html_home = home()
+    for zone_id in ("oppBench", "oppActive", "yourActive", "yourBench", "stadiumSlot", "trainerZone"):
+        assert f'id="{zone_id}"' in html_home
+
+    st0 = api_new_match(
+        NewMatchRequest(
+            player_deck="mega_lucario_hariyama_las_vegas",
+            opp_deck="dragapult_ex_las_vegas",
+            mode="coaching",
+            ai_level="strong",
+            seed=2027,
+        )
+    )
+    assert "last_played_trainer" in st0

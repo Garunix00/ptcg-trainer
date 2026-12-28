@@ -140,6 +140,7 @@ class WebMatchManager:
         self.last_coach_note: str | None = None
         self.pre_move_advice: dict[str, Any] | None = None
         self.recorded_outcome: str | None = None
+        self.last_played_trainer: dict[str, Any] | None = None
 
     def get_meta(self) -> dict[str, Any]:
         return {
@@ -205,6 +206,7 @@ class WebMatchManager:
         self.recorded_outcome = None
         self.last_coach_note = None
         self.pre_move_advice = None
+        self.last_played_trainer = None
         self.event_log = [
             {
                 "actor": "SYS",
@@ -256,6 +258,27 @@ class WebMatchManager:
             self.match.ties -= 1
         self.recorded_outcome = None
 
+    def _record_trainer_play(self, actor_tag: str, action: Any, label: str) -> None:
+        cls_name = type(action).__name__
+        if cls_name not in ("UseItemAction", "UseSupporterAction"):
+            return
+        card = getattr(action, "card", None) or getattr(action, "source", None)
+        name = str(getattr(card, "name", "") or "")
+        if not name and "[" in label and "]" in label:
+            name = label.split("[", 1)[1].split("]", 1)[0]
+        set_code = str(getattr(card, "set_name", "") or getattr(card, "set", "") or "")
+        number = str(getattr(card, "number", "") or "")
+        turn_num = int(getattr(self.session.env.gamestate, "turn_number", 0)) if self.session else 0
+        self.last_played_trainer = {
+            "actor": actor_tag,
+            "kind": "Supporter" if cls_name == "UseSupporterAction" else "Item",
+            "name": name or label,
+            "set_name": set_code,
+            "number": number,
+            "turn": turn_num,
+            "image_url": resolve_card_image_url(name, set_code, number),
+        }
+
     def _auto_advance_ai(self, max_ai_steps: int = 250) -> None:
         if self.session is None or self.ai is None:
             return
@@ -266,6 +289,7 @@ class WebMatchManager:
             ai_idx = self.ai.select_action_index(obs_ai, self.session.last_info)
             action_obj = self.session.available_actions[ai_idx]
             label = self.session.describe_action(action_obj)
+            self._record_trainer_play("AI", action_obj, label)
             self.session.step_index(ai_idx, elapsed_seconds=3)
             self.event_log.append({"actor": "AI", "text": label})
             steps += 1
@@ -370,6 +394,7 @@ class WebMatchManager:
                     f"You chose '{chosen_label}'; Coach preferred '{rec_label}'."
                 )
 
+        self._record_trainer_play("YOU", avail[action_index], chosen_label)
         self.session.step_index(action_index, elapsed_seconds=max(1, min(int(elapsed_seconds), 600)))
         self.event_log.append({"actor": "YOU", "text": chosen_label})
         self._auto_advance_ai()
@@ -405,6 +430,7 @@ class WebMatchManager:
         self._revert_recorded_outcome_if_any()
         ok = self.session.undo_to_player_turn(self.human_id)
         self.pre_move_advice = None
+        self.last_played_trainer = None
         self.last_coach_note = "Reverted to your previous decision." if ok else "Nothing to undo yet."
         if ok:
             self.event_log.append({"actor": "SYS", "text": "Undo: reverted to your previous decision."})
@@ -506,6 +532,7 @@ class WebMatchManager:
                 "extra_turns_remaining": self.session.clock.extra_turns_remaining,
             },
             "stadium": [_enrich_card(s) for s in obs.get("stadium", [])],
+            "last_played_trainer": self.last_played_trainer,
             "self": {
                 "active": [_enrich_pokemon(m) for m in me.get("active", [])],
                 "bench": [_enrich_pokemon(m) for m in me.get("bench", [])],

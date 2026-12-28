@@ -46,11 +46,12 @@ function energyClass(e) {
   return "e-colorless";
 }
 
-function renderPokemonCard(mon, isActive, benchSlot) {
+function renderPokemonCard(mon, role, benchSlot) {
   const pct = Math.max(0, Math.min(100, Math.round((mon.hp / Math.max(1, mon.max_hp)) * 100)));
   const hpClass = pct <= 35 ? "low" : pct <= 65 ? "mid" : "";
   const prizeClass = mon.prizes === 3 ? "prize-3" : mon.prizes === 2 ? "prize-2" : "";
   const prizeTagClass = mon.prizes === 3 ? "p3" : mon.prizes === 2 ? "p2" : "";
+  const roleClass = role === "you-active" ? "active-mon" : role === "opp-active" ? "opp-active-mon" : "";
   const imgHtml = mon.image_url
     ? `<img class="card-art" src="${escapeHtml(mon.image_url)}" alt="${escapeHtml(mon.name)}" />`
     : "";
@@ -60,20 +61,66 @@ function renderPokemonCard(mon, isActive, benchSlot) {
   const toolHtml = (mon.tool || [])
     .map((t) => `<span class="tool-badge">${escapeHtml(t)}</span>`)
     .join("");
-  const dmgText = mon.damage > 0 ? `<span style="color:#fca5a5;">-${mon.damage}</span>` : "<span>Full</span>";
-
   const slotTag = benchSlot ? `<span class="slot-badge">#${benchSlot}</span>` : "";
+  const dmgBadge = mon.damage > 0 ? `<span class="dmg-counter-badge">${mon.damage}</span>` : "";
+
   return `
-    <div class="poke-card ${isActive ? "active-mon" : ""} ${prizeClass}">
+    <div class="poke-card ${roleClass} ${prizeClass}">
       ${slotTag}
+      ${dmgBadge}
       ${imgHtml}
       <div class="poke-head">
         <div class="poke-name">${escapeHtml(mon.name)}</div>
         <span class="prize-tag ${prizeTagClass}">${mon.prizes}P</span>
       </div>
       <div class="hp-bar-wrap"><div class="hp-bar-fill ${hpClass}" style="width:${pct}%"></div></div>
-      <div class="hp-text"><span>${mon.hp}/${mon.max_hp} HP</span>${dmgText}</div>
+      <div class="hp-text"><span>${mon.hp}/${mon.max_hp} HP</span><span>${mon.damage > 0 ? "-" + mon.damage : "Full"}</span></div>
       <div class="badge-row">${energyHtml}${toolHtml}</div>
+    </div>
+  `;
+}
+
+function renderBench5(benchList) {
+  const slots = [];
+  for (let i = 0; i < 5; i++) {
+    if (i < benchList.length) {
+      slots.push(renderPokemonCard(benchList[i], "bench", i + 1));
+    } else {
+      slots.push(`<div class="empty-slot">Bench #${i + 1}</div>`);
+    }
+  }
+  return slots.join("");
+}
+
+function renderPrizeStack(count, isOpp) {
+  const pips = [];
+  const c = Math.max(0, Math.min(6, Number(count || 0)));
+  for (let i = 0; i < 6; i++) {
+    const taken = i >= c ? "taken" : "";
+    const oppCls = isOpp ? "opp-pip" : "";
+    pips.push(`<div class="prize-pip ${oppCls} ${taken}"></div>`);
+  }
+  return `
+    <div class="prize-cards-visual">${pips.join("")}</div>
+    <div class="zone-count-tag">Prizes: ${c}</div>
+  `;
+}
+
+function renderDeckDiscard(deckCount, discardList, modalTitle, sideKey) {
+  const topCard = discardList.length ? discardList[discardList.length - 1] : null;
+  const discArt = topCard && topCard.image_url
+    ? `<img src="${escapeHtml(topCard.image_url)}" alt="${escapeHtml(topCard.name)}" />`
+    : `<div class="pile-num">${discardList.length}</div>`;
+  return `
+    <div class="pile-pair">
+      <div class="pile-box">
+        <div class="pile-num">${deckCount}</div>
+        <div class="pile-lbl">Deck</div>
+      </div>
+      <div class="pile-box clickable" onclick="openDiscardModal('${escapeHtml(modalTitle)}', currentState.${sideKey}.discard)" title="Inspect Discard Pile">
+        ${discArt}
+        <div class="pile-lbl">Discard (${discardList.length})</div>
+      </div>
     </div>
   `;
 }
@@ -101,6 +148,15 @@ function openDiscardModal(title, cards) {
   document.getElementById("discardModal").classList.add("open");
 }
 
+function renderEmptyBoard() {
+  document.getElementById("oppBench").innerHTML = renderBench5([]);
+  document.getElementById("yourBench").innerHTML = renderBench5([]);
+  document.getElementById("oppActive").innerHTML = `<div class="empty-slot" style="width:148px;min-height:165px;">Opp Active</div>`;
+  document.getElementById("yourActive").innerHTML = `<div class="empty-slot" style="width:148px;min-height:165px;">Your Active</div>`;
+  document.getElementById("oppPrizesZone").innerHTML = renderPrizeStack(6, true);
+  document.getElementById("yourPrizesZone").innerHTML = renderPrizeStack(6, false);
+}
+
 function renderState(st) {
   currentState = st;
   lastPromptTs = Date.now();
@@ -109,10 +165,11 @@ function renderState(st) {
     document.getElementById("artStatus").textContent =
       st.meta.cached_images > 0
         ? "Cached card images: " + st.meta.cached_images
-        : "Using offline card tiles (run scripts/cache_stage2_images.py for card art)";
+        : "Using offline card tiles";
   }
 
   if (!st.active) {
+    renderEmptyBoard();
     return;
   }
 
@@ -139,44 +196,80 @@ function renderState(st) {
     const nextBtn = st.can_next_bo3_game
       ? `<button class="primary" onclick="startNextBo3Game()">Start Game ${st.match_score.game_number + 1}</button>`
       : "";
-    wb.innerHTML = `<span>Game ${st.match_score.game_number} Complete ? Winner: ${escapeHtml(st.winner)} (Score: ${st.match_score.p1_wins}-${st.match_score.p2_wins}-${st.match_score.ties})</span>${nextBtn}`;
+    wb.innerHTML = `<span>Game ${st.match_score.game_number} Complete \u00b7 Winner: ${escapeHtml(st.winner)} (Score: ${st.match_score.p1_wins}-${st.match_score.p2_wins}-${st.match_score.ties})</span>${nextBtn}`;
     wb.style.display = "flex";
   } else {
     wb.style.display = "none";
   }
 
-  document.getElementById("oppTitle").textContent = "Opponent: " + st.match_score.deck2_name;
-  document.getElementById("oppStats").innerHTML = `
-    <span>Prizes: <b>${st.opponent.prize_count}</b></span>
-    <span>Hand: <b>${st.opponent.hand_count}</b></span>
-    <span>Deck: <b>${st.opponent.deck_count}</b></span>
-    <button onclick="openDiscardModal('Opponent Discard', currentState.opponent.discard)">Discard (${st.opponent.discard.length})</button>
-  `;
-  document.getElementById("oppActive").innerHTML =
-    st.opponent.active.map((m) => renderPokemonCard(m, true)).join("") || "<span style='color:#64748b;'>Empty</span>";
-  document.getElementById("oppBench").innerHTML =
-    st.opponent.bench.map((m, i) => renderPokemonCard(m, false, i + 1)).join("") || "<span style='color:#64748b;'>Empty</span>";
+  // Opponent Back Row & Active
+  document.getElementById("oppTitle").innerHTML = `Opponent: <b>${escapeHtml(st.match_score.deck2_name)}</b>`;
+  document.getElementById("oppHandBadge").innerHTML = `Hand: <b>${st.opponent.hand_count}</b>`;
+  document.getElementById("oppPrizesZone").innerHTML = renderPrizeStack(st.opponent.prize_count, true);
+  document.getElementById("oppBenchCount").textContent = st.opponent.bench.length + " / 5";
+  document.getElementById("oppBench").innerHTML = renderBench5(st.opponent.bench);
+  document.getElementById("oppPilesZone").innerHTML = renderDeckDiscard(
+    st.opponent.deck_count,
+    st.opponent.discard,
+    "Opponent Discard",
+    "opponent"
+  );
+  document.getElementById("oppActive").innerHTML = st.opponent.active.length
+    ? st.opponent.active.map((m) => renderPokemonCard(m, "opp-active")).join("")
+    : `<div class="empty-slot" style="width:148px;min-height:165px;">Empty Active</div>`;
 
-  const stad = st.stadium && st.stadium.length ? st.stadium[0].name : "None";
-  document.getElementById("stadiumBox").innerHTML = `Stadium: <b>${escapeHtml(stad)}</b>`;
+  // Center Left: Stadium Slot
+  const stadSlot = document.getElementById("stadiumSlot");
+  if (st.stadium && st.stadium.length) {
+    const stad = st.stadium[0];
+    stadSlot.className = "table-card-slot filled";
+    stadSlot.innerHTML =
+      (stad.image_url ? `<img src="${escapeHtml(stad.image_url)}" alt="${escapeHtml(stad.name)}" />` : "") +
+      `<div class="table-card-name">${escapeHtml(stad.name)}</div>`;
+  } else {
+    stadSlot.className = "table-card-slot";
+    stadSlot.innerHTML = `<span style="color:#64748b;font-size:11px;">No Stadium</span>`;
+  }
+
+  // Center Right: Trainer Play Zone + Active Buff
+  const trZone = document.getElementById("trainerZone");
+  const lastTr = st.last_played_trainer;
+  if (lastTr) {
+    trZone.className = "table-card-slot trainer-filled";
+    trZone.innerHTML =
+      (lastTr.image_url ? `<img src="${escapeHtml(lastTr.image_url)}" alt="${escapeHtml(lastTr.name)}" />` : "") +
+      `<div class="table-card-name">${escapeHtml(lastTr.name)}</div>` +
+      `<div class="table-card-sub">${escapeHtml(lastTr.actor)} \u00b7 ${escapeHtml(lastTr.kind)} (T${lastTr.turn})</div>`;
+  } else {
+    trZone.className = "table-card-slot";
+    trZone.innerHTML = `<span style="color:#64748b;font-size:11px;">Items \x26 Supporters</span>`;
+  }
+
   const buff = st.self.fighting_damage_bonus || 0;
   document.getElementById("buffBox").innerHTML =
-    buff > 0 ? `<span class="pill buff">Active Buff: +${buff} Fighting Damage (Premium Power Pro)</span>` : "";
+    buff > 0 ? `<span class="pill buff">+${buff} Fighting Dmg<br/>(Premium Power Pro)</span>` : "";
 
-  document.getElementById("yourTitle").textContent = "You: " + st.match_score.deck1_name;
-  document.getElementById("yourStats").innerHTML = `
-    <span>Prizes: <b>${st.self.prize_count}</b></span>
-    <span>Deck: <b>${st.self.deck_count}</b></span>
-    <button onclick="openDiscardModal('Your Discard', currentState.self.discard)">Discard (${st.self.discard.length})</button>
-  `;
-  document.getElementById("yourActive").innerHTML =
-    st.self.active.map((m) => renderPokemonCard(m, true)).join("") || "<span style='color:#64748b;'>Empty</span>";
-  document.getElementById("yourBench").innerHTML =
-    st.self.bench.map((m, i) => renderPokemonCard(m, false, i + 1)).join("") || "<span style='color:#64748b;'>Empty</span>";
+  // Your Active & Back Row
+  document.getElementById("yourActive").innerHTML = st.self.active.length
+    ? st.self.active.map((m) => renderPokemonCard(m, "you-active")).join("")
+    : `<div class="empty-slot" style="width:148px;min-height:165px;">Empty Active</div>`;
+  document.getElementById("yourTitle").innerHTML = `You: <b>${escapeHtml(st.match_score.deck1_name)}</b>`;
+  document.getElementById("yourHandSummary").innerHTML = `Hand: <b>${st.self.hand_count}</b>`;
+  document.getElementById("yourPrizesZone").innerHTML = renderPrizeStack(st.self.prize_count, false);
+  document.getElementById("yourBenchCount").textContent = st.self.bench.length + " / 5";
+  document.getElementById("yourBench").innerHTML = renderBench5(st.self.bench);
+  document.getElementById("yourPilesZone").innerHTML = renderDeckDiscard(
+    st.self.deck_count,
+    st.self.discard,
+    "Your Discard",
+    "self"
+  );
 
+  // Hand
   document.getElementById("handCountLabel").textContent = st.self.hand_count + " card(s)";
   document.getElementById("yourHand").innerHTML = st.self.hand.map(renderHandCard).join("");
 
+  // Prompt & Legal Actions
   const pb = document.getElementById("promptBanner");
   if (st.prompt_tips) {
     pb.textContent = "PROMPT: " + st.prompt_tips;
@@ -195,7 +288,7 @@ function renderState(st) {
   } else {
     grid.innerHTML = actions
       .map((a) => {
-        const dup = a.duplicate_count > 1 ? ` <span style="opacity:0.7;">(?${a.duplicate_count})</span>` : "";
+        const dup = a.duplicate_count > 1 ? ` <span style="opacity:0.7;">(\u00d7${a.duplicate_count})</span>` : "";
         const recClass = recIdx === a.index ? "recommended" : "";
         return `<button class="act-btn cat-${escapeHtml(a.category)} ${recClass}" onclick="sendAction(${a.index})">${escapeHtml(a.label)}${dup}</button>`;
       })
@@ -256,7 +349,7 @@ function renderCoach(st) {
         const handPct = Math.round((t.in_hand_prob || 0) * 100);
         return `
           <div class="threat-item">
-            <div><b>${escapeHtml(t.name)}</b> ? <span style="color:#fca5a5;">${nextPct}% next / ${handPct}% hand</span></div>
+            <div><b>${escapeHtml(t.name)}</b> \u00b7 <span style="color:#fca5a5;">${nextPct}% next / ${handPct}% hand</span></div>
             <div style="color:#cbd5e1;">${escapeHtml(t.mitigation)}</div>
             <div style="color:#94a3b8;font-size:11px;">Cost: ${escapeHtml(t.play_around_cost)}</div>
           </div>
@@ -408,6 +501,7 @@ async function initApp() {
     });
   }
 
+  renderEmptyBoard();
   setUiMsg("UI Ready", false);
   try {
     const st = await (await fetch("/api/match/state")).json();
