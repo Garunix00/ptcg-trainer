@@ -10,12 +10,29 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 POOL_PATH = ROOT / "data" / "tcgdex_cache" / "legal_pool_hij.json"
+SET_MAP_PATH = ROOT / "data" / "tcgdex_cache" / "set_code_map.json"
+OVERRIDES_PATH = ROOT / "config" / "formats" / "set_code_overrides.json"
 MANIFEST_PATH = ROOT / "src" / "cards" / "stage2_manifest.json"
 
-# Optional TCG Live set-code -> TCGdex ID prefix hints (extend as you verify sets)
-SET_CODE_TO_PREFIX: dict[str, tuple[str, ...]] = {
-    "MEE": ("base", "sve"),
-}
+
+def _load_set_code_map() -> dict[str, tuple[str, ...]]:
+    merged: dict[str, list[str]] = {"MEE": ["base-", "sve-"]}
+    for src_path in (SET_MAP_PATH, OVERRIDES_PATH):
+        if not src_path.exists():
+            continue
+        try:
+            raw = json.loads(src_path.read_text(encoding="utf-8"))
+            for k, v in raw.items():
+                if isinstance(v, list):
+                    key = k.strip().upper()
+                    existing = merged.get(key, [])
+                    merged[key] = list(dict.fromkeys(existing + [str(x).lower() for x in v]))
+        except Exception:
+            pass
+    return {k: tuple(v) for k, v in merged.items()}
+
+
+SET_CODE_TO_PREFIX: dict[str, tuple[str, ...]] = _load_set_code_map()
 
 
 @dataclass(frozen=True)
@@ -82,7 +99,6 @@ def check_card(
     legal_names: dict = pool.get("legal_names", {})
     candidate_ids: list[str] = legal_names.get(low, [])
 
-    # 1. Direct ID match
     if printing_id and printing_id in by_id:
         return PoolCheckResult(
             name=name,
@@ -92,7 +108,6 @@ def check_card(
             legal_printings=[printing_id],
         )
 
-    # 2. Exact set/number match against cached H/I/J printings for this card name
     code = set_code.strip().upper()
     norm_num = _normalize_num(number.strip())
     if code and norm_num and candidate_ids:
@@ -102,8 +117,8 @@ def check_card(
             cid_low = str(cid).lower()
             suffix = cid_low.rsplit("-", 1)[-1] if "-" in cid_low else ""
             num_match = (_normalize_num(suffix) == norm_num)
-            prefix_match = (not prefixes) or any(cid_low.startswith(p) for p in prefixes)
-            if num_match and prefix_match and prefixes:
+            prefix_match = any(cid_low.startswith(p) for p in prefixes)
+            if num_match and prefix_match:
                 exact_hits.append(cid)
         if exact_hits:
             return PoolCheckResult(
@@ -114,7 +129,6 @@ def check_card(
                 legal_printings=exact_hits,
             )
 
-    # 3. Same-name reprint match in H/I/J pool
     if candidate_ids:
         return PoolCheckResult(
             name=name,
