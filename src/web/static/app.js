@@ -46,7 +46,7 @@ function energyClass(e) {
   return "e-colorless";
 }
 
-function renderPokemonCard(mon, isActive) {
+function renderPokemonCard(mon, isActive, benchSlot) {
   const pct = Math.max(0, Math.min(100, Math.round((mon.hp / Math.max(1, mon.max_hp)) * 100)));
   const hpClass = pct <= 35 ? "low" : pct <= 65 ? "mid" : "";
   const prizeClass = mon.prizes === 3 ? "prize-3" : mon.prizes === 2 ? "prize-2" : "";
@@ -62,8 +62,10 @@ function renderPokemonCard(mon, isActive) {
     .join("");
   const dmgText = mon.damage > 0 ? `<span style="color:#fca5a5;">-${mon.damage}</span>` : "<span>Full</span>";
 
+  const slotTag = benchSlot ? `<span class="slot-badge">#${benchSlot}</span>` : "";
   return `
     <div class="poke-card ${isActive ? "active-mon" : ""} ${prizeClass}">
+      ${slotTag}
       ${imgHtml}
       <div class="poke-head">
         <div class="poke-name">${escapeHtml(mon.name)}</div>
@@ -153,7 +155,7 @@ function renderState(st) {
   document.getElementById("oppActive").innerHTML =
     st.opponent.active.map((m) => renderPokemonCard(m, true)).join("") || "<span style='color:#64748b;'>Empty</span>";
   document.getElementById("oppBench").innerHTML =
-    st.opponent.bench.map((m) => renderPokemonCard(m, false)).join("") || "<span style='color:#64748b;'>Empty</span>";
+    st.opponent.bench.map((m, i) => renderPokemonCard(m, false, i + 1)).join("") || "<span style='color:#64748b;'>Empty</span>";
 
   const stad = st.stadium && st.stadium.length ? st.stadium[0].name : "None";
   document.getElementById("stadiumBox").innerHTML = `Stadium: <b>${escapeHtml(stad)}</b>`;
@@ -170,7 +172,7 @@ function renderState(st) {
   document.getElementById("yourActive").innerHTML =
     st.self.active.map((m) => renderPokemonCard(m, true)).join("") || "<span style='color:#64748b;'>Empty</span>";
   document.getElementById("yourBench").innerHTML =
-    st.self.bench.map((m) => renderPokemonCard(m, false)).join("") || "<span style='color:#64748b;'>Empty</span>";
+    st.self.bench.map((m, i) => renderPokemonCard(m, false, i + 1)).join("") || "<span style='color:#64748b;'>Empty</span>";
 
   document.getElementById("handCountLabel").textContent = st.self.hand_count + " card(s)";
   document.getElementById("yourHand").innerHTML = st.self.hand.map(renderHandCard).join("");
@@ -202,8 +204,11 @@ function renderState(st) {
 
   renderCoach(st);
 
+  const entries = st.event_log || [];
+  const logHdr = document.getElementById("logHeaderTitle");
+  if (logHdr) logHdr.textContent = "Match Log (" + entries.length + ")";
   const logEl = document.getElementById("eventLog");
-  logEl.innerHTML = (st.event_log || [])
+  logEl.innerHTML = entries
     .map((e) => `<div class="log-line log-${escapeHtml(e.actor)}">[${escapeHtml(e.actor)}] ${escapeHtml(e.text)}</div>`)
     .join("");
   logEl.scrollTop = logEl.scrollHeight;
@@ -388,6 +393,20 @@ async function initApp() {
   document.getElementById("btnCloseModal").addEventListener("click", () => {
     document.getElementById("discardModal").classList.remove("open");
   });
+  const copyBtn = document.getElementById("btnCopyLog");
+  if (copyBtn) {
+    copyBtn.addEventListener("click", async () => {
+      const lines = (currentState && currentState.event_log ? currentState.event_log : [])
+        .map((e) => "[" + e.actor + "] " + e.text)
+        .join("\n");
+      try {
+        await navigator.clipboard.writeText(lines);
+        setUiMsg("Copied full match log (" + (currentState.event_log || []).length + " lines)", false);
+      } catch (_e) {
+        setUiMsg("Select & copy from Match Log box", true);
+      }
+    });
+  }
 
   setUiMsg("UI Ready", false);
   try {

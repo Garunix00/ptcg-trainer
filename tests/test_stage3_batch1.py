@@ -116,3 +116,90 @@ def test_regular_mode_blocks_coach_advice_and_undo() -> None:
     fetched = api_match_state()
     assert fetched["seed"] == st["seed"]
     assert fetched["opponent"]["hand"] is None
+
+
+def test_ui_drakloak_disambiguation_gravity_mountain_hp_prizes_and_full_log() -> None:
+    from ptcg.core.action import choose_card_actions
+    from ptcg.core.card_registry import registry
+    from ptcg.core.enums import CardPosition, CardType, PlayerId, PokemonPosition
+    from src.cards.engine_cards.stage2_batch3 import apply_gravity_mountain_to_pokemon
+    from src.web.app import match_manager
+
+    api_new_match(
+        NewMatchRequest(
+            player_deck="dragapult_ex_las_vegas",
+            opp_deck="mega_lucario_hariyama_las_vegas",
+            mode="coaching",
+            ai_level="strong",
+            seed=2027,
+        )
+    )
+    session = match_manager.session
+    assert session is not None
+    state = session.env.gamestate
+    state.turn = PlayerId.PLAYER1
+    state.turn_number = 4
+    state.player1.firstTurn = False
+
+    # 1. Gravity Mountain reduces Dragapult ex max_hp to 290 (0 damage, NOT 290/320 with -30 damage)
+    pult = registry.get("TWM-130")()
+    pult.position = PokemonPosition.ACTIVE
+    pult.cardPosition = CardPosition.ACTIVE
+    pult.index = 1
+    gm = registry.get("SSP-177")()
+    state.stadium = [gm]
+    apply_gravity_mountain_to_pokemon(pult)
+    state.player1.active = [pult]
+
+    # 2. Two Benched Drakloaks -> must produce 2 distinct clickable Recon Directive buttons!
+    d1 = registry.get("TWM-129")()
+    d2 = registry.get("TWM-129")()
+    d1.position = d2.position = PokemonPosition.BENCH
+    d1.cardPosition = d2.cardPosition = CardPosition.BENCH
+    d1.index, d2.index = 1, 2
+    d1.energy = [CardType.FIRE]
+    d1.attachment = [registry.get("SVE-002")()]
+    state.player1.bench = [d1, d2]
+
+    session.last_info = {
+        "turn": PlayerId.PLAYER1,
+        "raw_available_actions": state.player1.get_actions(state),
+        "is_choosing_card": False,
+        "prompt": None,
+    }
+    payload = match_manager.build_state_payload()
+
+    pult_view = payload["self"]["active"][0]
+    assert pult_view["hp"] == 290
+    assert pult_view["max_hp"] == 290
+    assert pult_view["damage"] == 0
+
+    recon_btns = [a for a in payload["legal_actions"] if "Recon Directive" in a["label"]]
+    assert len(recon_btns) == 2
+    assert any("Bench #1" in b["label"] and "FIR" in b["label"] for b in recon_btns)
+    assert any("Bench #2" in b["label"] for b in recon_btns)
+
+    # 3. Taking 3 Prizes from 5 remaining collapses 10 combinations into 1 clean button
+    from ptcg.core.reducer import reduce_choose_card_actions
+
+    state.player1.prize = state.player1.prize[:5]
+    prize_spec = choose_card_actions(
+        PlayerId.PLAYER1,
+        PlayerId.PLAYER1,
+        3,
+        3,
+        state.player1.prize,
+        hidden=True,
+        tips="Congratulations! You may choose 3 prize card(s) and put them into your hand.",
+    )
+    _obs, _rew, _done, prize_info = next(reduce_choose_card_actions(prize_spec, state))
+    assert len(prize_info["raw_available_actions"]) == 10
+    session.last_info = prize_info
+    prize_payload = match_manager.build_state_payload()
+    assert len(prize_payload["legal_actions"]) == 1
+    assert prize_payload["legal_actions"][0]["label"] == "Take 3 Prize Cards"
+
+    # 4. Match log does NOT truncate at 40 entries
+    match_manager.event_log = [{"actor": "SYS", "text": f"event {i}"} for i in range(65)]
+    log_payload = match_manager.build_state_payload()
+    assert len(log_payload["event_log"]) == 65

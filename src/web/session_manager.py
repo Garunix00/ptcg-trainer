@@ -57,10 +57,15 @@ def _action_category(action: Any, is_choosing: bool) -> str:
     return "other"
 
 
-def _format_target_tag(target: Any) -> str:
+def _format_target_tag(target: Any, owner_bench: list[Any] | None = None) -> str:
     pos = getattr(target, "position", None)
     hp = getattr(target, "hp", None)
     idx = getattr(target, "index", None)
+    if pos == PokemonPosition.BENCH and owner_bench:
+        for slot_num, mon in enumerate(owner_bench, 1):
+            if mon is target:
+                idx = slot_num
+                break
     parts: list[str] = []
     if pos == PokemonPosition.ACTIVE:
         parts.append("Active")
@@ -68,11 +73,16 @@ def _format_target_tag(target: Any) -> str:
         parts.append(f"Bench #{idx}" if idx else "Bench")
     if hp is not None:
         parts.append(f"{hp} HP")
+    e_list = getattr(target, "energy", None) or []
+    if e_list:
+        e_str = "/".join(getattr(e, "name", str(e))[:3].upper() for e in e_list)
+        parts.append(e_str)
     return f" ({', '.join(parts)})" if parts else ""
 
 
 def _enrich_pokemon(mon: dict[str, Any]) -> dict[str, Any]:
-    max_hp, prizes, stage = _card_printed_stats(mon)
+    printed_hp, prizes, stage = _card_printed_stats(mon)
+    max_hp = int(mon.get("max_hp", printed_hp))
     cur_hp = int(mon.get("hp", max_hp))
     return {
         "name": mon.get("name", "Pokemon"),
@@ -275,6 +285,24 @@ class WebMatchManager:
             )
         )
 
+        if is_hidden_pick and avail:
+            first_act = avail[0]
+            count = len(getattr(first_act, "chosen", []) or [])
+            noun = "Prize Card" if count == 1 else "Prize Cards"
+            return [
+                {
+                    "index": 0,
+                    "label": f"Take {count} {noun}" if count > 0 else "Continue",
+                    "raw_label": self.session.describe_action(first_act),
+                    "category": "choice",
+                    "duplicate_count": 1,
+                }
+            ]
+
+        state = self.session.env.gamestate
+        human_player = state.player1 if self.human_id == PlayerId.PLAYER1 else state.player2
+        opp_player = state.player2 if self.human_id == PlayerId.PLAYER1 else state.player1
+
         grouped: list[dict[str, Any]] = []
         seen_labels: dict[str, dict[str, Any]] = {}
 
@@ -286,11 +314,21 @@ class WebMatchManager:
             if cls_name in ("AttachEnergyAction", "UseToolAction", "EvolvePokemonAction"):
                 tgt = getattr(act, "target", None)
                 if tgt is not None:
-                    label = f"{raw_label}{_format_target_tag(tgt)}"
-            elif is_hidden_pick:
-                label = f"Prize Option #{idx + 1} ({raw_label})"
+                    label = f"{raw_label}{_format_target_tag(tgt, human_player.bench)}"
+            elif cls_name == "UseAbilityAction":
+                src = getattr(act, "source", None)
+                if src is not None:
+                    label = f"{raw_label}{_format_target_tag(src, human_player.bench)}"
+            elif cls_name == "ChooseCardAction":
+                chosen = list(getattr(act, "chosen", []) or [])
+                if len(chosen) == 1:
+                    c0 = chosen[0]
+                    c_pos = getattr(c0, "position", None)
+                    if c_pos in (PokemonPosition.ACTIVE, PokemonPosition.BENCH):
+                        bench_ref = human_player.bench if c0 in human_player.bench else opp_player.bench
+                        label = f"{raw_label}{_format_target_tag(c0, bench_ref)}"
 
-            if not is_hidden_pick and label in seen_labels:
+            if label in seen_labels:
                 seen_labels[label]["duplicate_count"] += 1
                 continue
 
@@ -492,6 +530,6 @@ class WebMatchManager:
             "prompt_tips": prompt_tips,
             "legal_actions": self._build_legal_actions_view(),
             "coach": coach_payload,
-            "event_log": self.event_log[-40:],
+            "event_log": list(self.event_log),
             "meta": self.get_meta(),
         }

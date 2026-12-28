@@ -350,3 +350,16 @@ button.danger-btn { background: #991b1b; border-color: #ef4444; color: #fff; }
   max-height: 80vh;
   overflow-y: auto;
 }
+
+.slot-badge {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid #475569;
+  color: #7dd3fc;
+}

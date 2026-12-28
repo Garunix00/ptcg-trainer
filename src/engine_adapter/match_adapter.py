@@ -195,6 +195,12 @@ class EngineSession:
         opp = state.player2 if viewer_id == PlayerId.PLAYER1 else state.player1
         obs["self"]["fighting_damage_bonus"] = int(getattr(viewer, "fighting_damage_bonus", 0))
         obs["opponent"]["fighting_damage_bonus"] = int(getattr(opp, "fighting_damage_bonus", 0))
+
+        # Attach live public max_hp (reflects Gravity Mountain, Hero's Cape, etc.)
+        for side_dict, player_obj in ((obs["self"], viewer), (obs["opponent"], opp)):
+            for zone_key, live_list in (("active", player_obj.active), ("bench", player_obj.bench)):
+                for mon_dict, live_mon in zip(side_dict.get(zone_key, []), live_list):
+                    mon_dict["max_hp"] = int(getattr(live_mon, "max_hp", type(live_mon)().hp))
         return obs
 
     def _effective_attack_preview(self, action: Any) -> tuple[int, int, list[str]]:

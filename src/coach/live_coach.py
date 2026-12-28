@@ -49,7 +49,8 @@ def _obs_side_to_slots(side_obs: dict[str, Any]) -> tuple[list[PokemonSlot], boo
     has_stage2 = False
     for is_active, zone in ((True, side_obs.get("active", [])), (False, side_obs.get("bench", []))):
         for mon in zone:
-            max_hp, prizes, stage = _card_printed_stats(mon)
+            printed_hp, prizes, stage = _card_printed_stats(mon)
+            max_hp = int(mon.get("max_hp", printed_hp))
             rem_hp = int(mon.get("hp", max_hp))
             dmg_counters = max(0, (max_hp - rem_hp) // 10)
             if stage == "STAGE_2":

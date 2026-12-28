@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PTCG Trainer - Local Playmat & Live Coach</title>
-  <link rel="stylesheet" href="/static/styles.css?v=4" />
+  <link rel="stylesheet" href="/static/styles.css?v=5" />
 </head>
 <body>
   <header class="topbar">
@@ -132,7 +132,8 @@
 
       <div class="panel">
         <div class="panel-header">
-          <span>Match Log</span>
+          <span id="logHeaderTitle">Match Log</span>
+          <button id="btnCopyLog" style="padding:2px 8px;font-size:11px;">Copy Full Log</button>
         </div>
         <div id="eventLog" class="log-box"></div>
       </div>
@@ -155,6 +156,6 @@
     if (el) { el.style.color = '#fca5a5'; el.textContent = 'JS Error: ' + e.message + ' @ line ' + e.lineno + ':' + e.colno; }
   });
 </script>
-<script src="/static/app.js?v=4" onerror="var el=document.getElementById('uiMsg'); if(el){el.style.color='#fca5a5'; el.textContent='Failed to load /static/app.js';}"></script>
+<script src="/static/app.js?v=5" onerror="var el=document.getElementById('uiMsg'); if(el){el.style.color='#fca5a5'; el.textContent='Failed to load /static/app.js';}"></script>
 </body>
 </html>
