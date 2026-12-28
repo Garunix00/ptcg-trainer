@@ -1,6 +1,20 @@
 from __future__ import annotations
 
+import json
+import sys
 from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parent.parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+if str(ROOT / "external" / "ptcg-engine" / "src") not in sys.path:
+    sys.path.insert(0, str(ROOT / "external" / "ptcg-engine" / "src"))
+
+from src.cards.plugin_loader import register_trainer_cards
+from ptcg.core.enums import PlayerId
+from ptcg.core.envs import PokemonTCG
 
 
 @dataclass
@@ -30,8 +44,14 @@ class MatchClock:
             self.overtime_remaining_seconds == 0 or self.extra_turns_remaining == 0
         )
 
+    def format_remaining(self) -> str:
+        secs = self.overtime_remaining_seconds if self.time_called else self.remaining_seconds
+        mins, rem = divmod(secs, 60)
+        tag = f"OT (+{self.extra_turns_remaining} turns)" if self.time_called else "REG"
+        return f"{mins:02d}:{rem:02d} [{tag}]"
+
     def tick(self, player: int, seconds: int) -> None:
-        elapsed = max(0, seconds)
+        elapsed = max(0, int(seconds))
         prev_remaining = self.remaining_seconds
         if player == 1:
             self.p1_spent_seconds += elapsed
@@ -53,6 +73,7 @@ class MatchClock:
 
 @dataclass
 class ReplaySession:
+    """Lightweight action-log session kept for backwards compatibility."""
     seed: int
     deck1_id: str
     deck2_id: str
@@ -78,3 +99,293 @@ def prize_value_for_card(is_mega_ex: bool = False, is_ex: bool = False) -> int:
     if is_ex:
         return 2
     return 1
+
+
+def load_config_deck_lines(deck_key: str, deck_file: Path | None = None) -> tuple[list[str], dict[str, int]]:
+    """Load a deck from config/decks/*.json into ptcg-engine lines + {card_name: qty} counts."""
+    path = deck_file or (ROOT / "config" / "decks" / "stage2_matchup.json")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if deck_key not in data:
+        raise KeyError(f"Deck '{deck_key}' not found in {path}")
+    raw_cards = data[deck_key]["cards"]
+    lines: list[str] = []
+    counts: dict[str, int] = {}
+    for qty, name, set_code, num in raw_cards:
+        q = int(qty)
+        lines.append(f"{q} {name} {set_code} {num}")
+        counts[name] = counts.get(name, 0) + q
+    return lines, counts
+
+
+@dataclass
+class HistoryStep:
+    action_index: int
+    acting_player: int  # 1 or 2
+    elapsed_seconds: int
+    action_label: str
+
+
+class EngineSession:
+    """Real PokemonTCG session with masked observations, Coaching-only Undo, and JSON replay."""
+
+    def __init__(
+        self,
+        deck1_lines: list[str],
+        deck2_lines: list[str],
+        seed: int = 42,
+        mode: str = "coaching",
+        clock: MatchClock | None = None,
+        deck1_name: str = "Player 1",
+        deck2_name: str = "Player 2",
+    ) -> None:
+        if mode not in ("regular", "coaching"):
+            raise ValueError(f"mode must be 'regular' or 'coaching', got {mode!r}")
+        register_trainer_cards()
+        self.deck1_lines = list(deck1_lines)
+        self.deck2_lines = list(deck2_lines)
+        self.deck1_name = deck1_name
+        self.deck2_name = deck2_name
+        self.seed = int(seed)
+        self.mode = mode
+        self.clock = clock if clock is not None else MatchClock()
+        self.history: list[HistoryStep] = []
+
+        self.env: PokemonTCG = self._new_env()
+        self.last_obs: dict[str, Any] = {}
+        self.last_info: dict[str, Any] = {}
+        self.done: bool = False
+        self.winner: PlayerId | None = None
+        self.reset()
+
+    def _new_env(self) -> PokemonTCG:
+        return PokemonTCG(
+            seed=self.seed,
+            deck1=self.deck1_lines,
+            deck2=self.deck2_lines,
+            record_game=False,
+            expose_full_state=False,
+        )
+
+    def reset(self) -> tuple[dict[str, Any], dict[str, Any]]:
+        self.env = self._new_env()
+        obs, _reward, done, info = self.env.reset()
+        self.history.clear()
+        self.last_obs = obs
+        self.last_info = info
+        self.done = bool(done)
+        self.winner = info.get("winner") if done else None
+        return obs, info
+
+    @property
+    def acting_player(self) -> PlayerId:
+        avail = self.available_actions
+        if avail and hasattr(avail[0], "playerId"):
+            return avail[0].playerId
+        return self.last_info.get("turn") or PlayerId.PLAYER1
+
+    @property
+    def available_actions(self):
+        return self.last_info.get("raw_available_actions", [])
+
+    def observe(self, viewer_id: PlayerId) -> dict[str, Any]:
+        """Return strictly masked observation for viewer_id (never exposes hidden opponent cards)."""
+        return self.env.observe(viewer_id)
+
+    def describe_action(self, action: Any) -> str:
+        if hasattr(action, "to_nl"):
+            try:
+                return str(action.to_nl())
+            except Exception:
+                pass
+        cls_name = type(action).__name__
+        if cls_name == "ChooseCardAction":
+            chosen = getattr(action, "chosen", [])
+            prompt = self.last_info.get("prompt")
+            if getattr(prompt, "hidden", False) or "prize" in str(getattr(prompt, "tips", "")).lower():
+                return f"Choose {len(chosen)} hidden card(s)"
+            if not chosen:
+                return "Choose 0 cards (decline/finish)"
+            return "Choose: " + ", ".join(getattr(c, "name", str(c)) for c in chosen)
+        src = getattr(action, "source", None)
+        src_name = getattr(src, "name", type(src).__name__ if src is not None else "")
+        if cls_name == "AttackAction":
+            atk = getattr(action, "attack", None)
+            atk_name = getattr(atk, "name", "Attack")
+            dmg = getattr(atk, "damage", 0)
+            return f"Attack: {src_name} uses {atk_name} ({dmg} dmg)"
+        if cls_name == "UseAbilityAction":
+            ab = getattr(action, "ability", None)
+            return f"Ability: {src_name} - {getattr(ab, 'name', 'Ability')}"
+        if cls_name == "PlayPokemonAction":
+            pos = getattr(action, "position", "")
+            pos_str = getattr(pos, "name", str(pos))
+            return f"Play {src_name} to {pos_str}"
+        if cls_name == "EvolvePokemonAction":
+            tgt = getattr(action, "target", None)
+            return f"Evolve {getattr(tgt, 'name', '')} -> {src_name}"
+        if cls_name == "AttachEnergyAction":
+            tgt = getattr(action, "target", None)
+            return f"Attach {src_name} to {getattr(tgt, 'name', '')}"
+        if cls_name == "UseToolAction":
+            tgt = getattr(action, "target", None)
+            return f"Attach Tool {src_name} to {getattr(tgt, 'name', '')}"
+        if cls_name == "RetreatAction":
+            tgt = getattr(action, "target", None)
+            return f"Retreat {getattr(tgt, 'name', 'Active')}"
+        if cls_name == "PassTurn":
+            return "Pass Turn"
+        return f"{cls_name}: {src_name}"
+
+    def step_index(self, action_index: int, elapsed_seconds: int = 0) -> tuple[dict[str, Any], bool, dict[str, Any]]:
+        if self.done:
+            raise RuntimeError("Game is already finished.")
+        avail = self.available_actions
+        if action_index < 0 or action_index >= len(avail):
+            raise IndexError(f"Action index {action_index} out of range (0..{len(avail) - 1})")
+
+        action = avail[action_index]
+        actor = self.acting_player
+        actor_num = 1 if actor == PlayerId.PLAYER1 else 2
+        prev_turn_num = self.last_obs.get("turn_number", 0)
+        label = self.describe_action(action)
+
+        obs, _reward, done, info = self.env.step(action)
+        self.history.append(
+            HistoryStep(
+                action_index=action_index,
+                acting_player=actor_num,
+                elapsed_seconds=max(0, int(elapsed_seconds)),
+                action_label=label,
+            )
+        )
+        self.clock.tick(actor_num, elapsed_seconds)
+        if obs.get("turn_number", 0) > prev_turn_num and self.clock.time_called:
+            self.clock.end_overtime_turn()
+
+        self.last_obs = obs
+        self.last_info = info
+        self.done = bool(done) or self.clock.is_draw_by_time
+        self.winner = info.get("winner") if done else None
+        return obs, self.done, info
+
+    def _replay_from_history(self, steps: list[HistoryStep]) -> None:
+        fresh_clock = MatchClock(
+            total_seconds=self.clock.total_seconds,
+            overtime_limit_seconds=self.clock.overtime_limit_seconds,
+            extra_turns_on_time=self.clock.extra_turns_on_time,
+        )
+        self.clock = fresh_clock
+        self.reset()
+        for step in steps:
+            self.step_index(step.action_index, elapsed_seconds=step.elapsed_seconds)
+
+    def undo_last(self, steps: int = 1) -> HistoryStep | None:
+        """Revert the last N actions via deterministic seed replay (Coaching Mode only)."""
+        if self.mode != "coaching":
+            raise PermissionError("Undo is allowed in Coaching Mode only.")
+        if not self.history or steps <= 0:
+            return None
+        popped = self.history[-1]
+        keep = self.history[: max(0, len(self.history) - steps)]
+        self._replay_from_history(keep)
+        return popped
+
+    def undo_to_player_turn(self, player_id: PlayerId) -> bool:
+        """In Coaching Mode, revert back to just before `player_id`'s previous decision."""
+        if self.mode != "coaching":
+            raise PermissionError("Undo is allowed in Coaching Mode only.")
+        target_num = 1 if player_id == PlayerId.PLAYER1 else 2
+        idx = len(self.history) - 1
+        while idx >= 0 and self.history[idx].acting_player != target_num:
+            idx -= 1
+        if idx < 0:
+            return False
+        self._replay_from_history(self.history[:idx])
+        return True
+
+    def export_replay(self) -> dict[str, Any]:
+        return {
+            "seed": self.seed,
+            "mode": self.mode,
+            "deck1_name": self.deck1_name,
+            "deck2_name": self.deck2_name,
+            "deck1_lines": self.deck1_lines,
+            "deck2_lines": self.deck2_lines,
+            "winner": self.winner.name if self.winner else None,
+            "clock_remaining": self.clock.format_remaining(),
+            "steps": [
+                {
+                    "action_index": s.action_index,
+                    "acting_player": s.acting_player,
+                    "elapsed_seconds": s.elapsed_seconds,
+                    "action_label": s.action_label,
+                }
+                for s in self.history
+            ],
+        }
+
+    @classmethod
+    def load_replay(cls, payload: dict[str, Any]) -> "EngineSession":
+        session = cls(
+            deck1_lines=payload["deck1_lines"],
+            deck2_lines=payload["deck2_lines"],
+            seed=int(payload["seed"]),
+            mode=str(payload.get("mode", "coaching")),
+            deck1_name=str(payload.get("deck1_name", "Player 1")),
+            deck2_name=str(payload.get("deck2_name", "Player 2")),
+        )
+        for s in payload.get("steps", []):
+            session.step_index(int(s["action_index"]), elapsed_seconds=int(s.get("elapsed_seconds", 0)))
+        return session
+
+
+@dataclass
+class BestOfThreeMatch:
+    """Official TPCi Bo3 match manager sharing one 50-minute MatchClock across up to 3 games."""
+    deck1_lines: list[str]
+    deck2_lines: list[str]
+    base_seed: int = 100
+    mode: str = "regular"
+    deck1_name: str = "Player 1"
+    deck2_name: str = "Player 2"
+    clock: MatchClock = field(default_factory=MatchClock)
+    p1_wins: int = 0
+    p2_wins: int = 0
+    ties: int = 0
+    game_number: int = 0
+
+    @property
+    def is_match_over(self) -> bool:
+        return self.p1_wins >= 2 or self.p2_wins >= 2 or self.clock.is_draw_by_time
+
+    @property
+    def match_winner(self) -> str:
+        if self.p1_wins > self.p2_wins and (self.p1_wins >= 2 or self.clock.is_draw_by_time):
+            return self.deck1_name
+        if self.p2_wins > self.p1_wins and (self.p2_wins >= 2 or self.clock.is_draw_by_time):
+            return self.deck2_name
+        if self.is_match_over:
+            return "TIE"
+        return "IN_PROGRESS"
+
+    def start_next_game(self) -> EngineSession:
+        if self.is_match_over:
+            raise RuntimeError(f"Match already complete: {self.match_winner}")
+        self.game_number += 1
+        return EngineSession(
+            deck1_lines=self.deck1_lines,
+            deck2_lines=self.deck2_lines,
+            seed=self.base_seed + self.game_number * 1009,
+            mode=self.mode,
+            clock=self.clock,
+            deck1_name=self.deck1_name,
+            deck2_name=self.deck2_name,
+        )
+
+    def record_game_result(self, session: EngineSession) -> None:
+        if session.winner == PlayerId.PLAYER1:
+            self.p1_wins += 1
+        elif session.winner == PlayerId.PLAYER2:
+            self.p2_wins += 1
+        else:
+            self.ties += 1
