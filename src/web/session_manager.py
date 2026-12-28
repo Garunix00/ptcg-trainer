@@ -1,0 +1,497 @@
+from __future__ import annotations
+
+import random
+import sys
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parent.parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from src.ai.baseline_agent import BaselineAgent
+from src.coach.live_coach import _card_printed_stats, analyze_live_position
+from src.deck_io.storage import save_game_replay
+from src.engine_adapter.match_adapter import (
+    BestOfThreeMatch,
+    EngineSession,
+    load_config_deck_lines,
+)
+from src.web.card_art import count_cached_images, resolve_card_image_url
+from ptcg.core.enums import PlayerId, PokemonPosition
+
+PLAYABLE_DECKS: dict[str, dict[str, str]] = {
+    "mega_lucario_hariyama_las_vegas": {
+        "key": "mega_lucario_hariyama_las_vegas",
+        "label": "Mega Lucario ex / Hariyama",
+        "short": "Mega Lucario ex",
+        "archetype": "Mega Lucario ex / Hariyama",
+    },
+    "dragapult_ex_las_vegas": {
+        "key": "dragapult_ex_las_vegas",
+        "label": "Dragapult ex (Las Vegas H-I-J)",
+        "short": "Dragapult ex",
+        "archetype": "Dragapult ex",
+    },
+}
+
+
+def _action_category(action: Any, is_choosing: bool) -> str:
+    if is_choosing:
+        return "choice"
+    cls = type(action).__name__
+    if cls == "AttackAction":
+        return "attack"
+    if cls == "UseAbilityAction":
+        return "ability"
+    if cls in ("PlayPokemonAction", "EvolvePokemonAction"):
+        return "pokemon"
+    if cls in ("AttachEnergyAction", "UseToolAction"):
+        return "attach"
+    if cls in ("UseItemAction", "UseSupporterAction", "PutStadiumAction"):
+        return "trainer"
+    if cls == "RetreatAction":
+        return "retreat"
+    if cls == "PassTurn":
+        return "pass"
+    return "other"
+
+
+def _format_target_tag(target: Any) -> str:
+    pos = getattr(target, "position", None)
+    hp = getattr(target, "hp", None)
+    idx = getattr(target, "index", None)
+    parts: list[str] = []
+    if pos == PokemonPosition.ACTIVE:
+        parts.append("Active")
+    elif pos == PokemonPosition.BENCH:
+        parts.append(f"Bench #{idx}" if idx else "Bench")
+    if hp is not None:
+        parts.append(f"{hp} HP")
+    return f" ({', '.join(parts)})" if parts else ""
+
+
+def _enrich_pokemon(mon: dict[str, Any]) -> dict[str, Any]:
+    max_hp, prizes, stage = _card_printed_stats(mon)
+    cur_hp = int(mon.get("hp", max_hp))
+    return {
+        "name": mon.get("name", "Pokemon"),
+        "set_name": mon.get("set_name", ""),
+        "number": mon.get("number", ""),
+        "hp": cur_hp,
+        "max_hp": max_hp,
+        "damage": max(0, max_hp - cur_hp),
+        "prizes": prizes,
+        "stage": stage,
+        "energy": list(mon.get("energy", [])),
+        "tool": list(mon.get("tool", [])),
+        "evolved": list(mon.get("evolved", [])),
+        "image_url": resolve_card_image_url(
+            str(mon.get("name", "")),
+            str(mon.get("set_name", "")),
+            str(mon.get("number", "")),
+        ),
+    }
+
+
+def _enrich_card(card: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "name": card.get("name", "Card"),
+        "set_name": card.get("set_name", ""),
+        "number": card.get("number", ""),
+        "image_url": resolve_card_image_url(
+            str(card.get("name", "")),
+            str(card.get("set_name", "")),
+            str(card.get("number", "")),
+        ),
+    }
+
+
+class WebMatchManager:
+    """In-memory single-user match controller for the local FastAPI UI."""
+
+    def __init__(self) -> None:
+        self.match: BestOfThreeMatch | None = None
+        self.session: EngineSession | None = None
+        self.ai: BaselineAgent | None = None
+        self.coach_ai: BaselineAgent | None = None
+        self.human_id: PlayerId = PlayerId.PLAYER1
+
+        self.player_deck_key: str = "mega_lucario_hariyama_las_vegas"
+        self.opp_deck_key: str = "dragapult_ex_las_vegas"
+        self.player_counts: dict[str, int] = {}
+        self.opp_counts: dict[str, int] = {}
+        self.mode: str = "coaching"
+        self.ai_level: str = "strong"
+        self.bo3: bool = False
+        self.hide_odds: bool = False
+
+        self.event_log: list[dict[str, str]] = []
+        self.last_coach_note: str | None = None
+        self.pre_move_advice: dict[str, Any] | None = None
+        self.recorded_outcome: str | None = None
+
+    def get_meta(self) -> dict[str, Any]:
+        return {
+            "decks": list(PLAYABLE_DECKS.values()),
+            "modes": ["coaching", "regular"],
+            "ai_levels": ["strong", "basic", "random"],
+            "cached_images": count_cached_images(),
+        }
+
+    def start_match(
+        self,
+        player_deck: str = "mega_lucario_hariyama_las_vegas",
+        opp_deck: str = "dragapult_ex_las_vegas",
+        mode: str = "coaching",
+        ai_level: str = "strong",
+        bo3: bool = False,
+        hide_odds: bool = False,
+        seed: int | None = None,
+    ) -> dict[str, Any]:
+        if player_deck not in PLAYABLE_DECKS:
+            raise ValueError(f"Unknown player_deck: {player_deck}")
+        if opp_deck not in PLAYABLE_DECKS:
+            raise ValueError(f"Unknown opp_deck: {opp_deck}")
+        if mode not in ("coaching", "regular"):
+            raise ValueError(f"Unknown mode: {mode}")
+        if ai_level not in ("random", "basic", "strong"):
+            raise ValueError(f"Unknown ai_level: {ai_level}")
+
+        actual_seed = int(seed) if seed is not None else random.randint(1000, 999999)
+        d1_lines, d1_counts = load_config_deck_lines(player_deck)
+        d2_lines, d2_counts = load_config_deck_lines(opp_deck)
+
+        self.player_deck_key = player_deck
+        self.opp_deck_key = opp_deck
+        self.player_counts = d1_counts
+        self.opp_counts = d2_counts
+        self.mode = mode
+        self.ai_level = ai_level
+        self.bo3 = bool(bo3)
+        self.hide_odds = bool(hide_odds)
+
+        d1_name = PLAYABLE_DECKS[player_deck]["label"]
+        d2_name = PLAYABLE_DECKS[opp_deck]["label"]
+
+        self.match = BestOfThreeMatch(
+            deck1_lines=d1_lines,
+            deck2_lines=d2_lines,
+            base_seed=actual_seed,
+            mode=mode,
+            deck1_name=d1_name,
+            deck2_name=d2_name,
+        )
+        self.ai = BaselineAgent(level=ai_level, seed=actual_seed + 17)
+        self.coach_ai = BaselineAgent(level="strong", seed=actual_seed + 99)
+
+        self._begin_next_game()
+        return self.build_state_payload()
+
+    def _begin_next_game(self) -> None:
+        if self.match is None:
+            raise RuntimeError("No active match.")
+        self.session = self.match.start_next_game()
+        self.recorded_outcome = None
+        self.last_coach_note = None
+        self.pre_move_advice = None
+        self.event_log = [
+            {
+                "actor": "SYS",
+                "text": (
+                    f"Game {self.match.game_number} started (seed {self.session.seed}): "
+                    f"{self.match.deck1_name} (You) vs {self.match.deck2_name} (AI:{self.ai_level})"
+                ),
+            }
+        ]
+        self._auto_advance_ai()
+
+    def start_next_bo3_game(self) -> dict[str, Any]:
+        if self.match is None or self.session is None:
+            raise RuntimeError("No active match.")
+        if not self.bo3:
+            raise ValueError("Not in Best-of-Three mode.")
+        if not self.session.done:
+            raise ValueError("Current game is still in progress.")
+        if self.match.is_match_over:
+            raise ValueError(f"Bo3 match is already complete ({self.match.match_winner}).")
+        self._begin_next_game()
+        return self.build_state_payload()
+
+    def _record_outcome_if_done(self) -> None:
+        if self.match is None or self.session is None:
+            return
+        if not self.session.done or self.recorded_outcome is not None:
+            return
+        self.match.record_game_result(self.session)
+        if self.session.winner == PlayerId.PLAYER1:
+            self.recorded_outcome = "p1"
+            win_text = f"You won Game {self.match.game_number} ({self.match.deck1_name})!"
+        elif self.session.winner == PlayerId.PLAYER2:
+            self.recorded_outcome = "p2"
+            win_text = f"AI won Game {self.match.game_number} ({self.match.deck2_name})."
+        else:
+            self.recorded_outcome = "tie"
+            win_text = f"Game {self.match.game_number} ended in a draw by time."
+        self.event_log.append({"actor": "SYS", "text": win_text})
+
+    def _revert_recorded_outcome_if_any(self) -> None:
+        if self.match is None or self.recorded_outcome is None:
+            return
+        if self.recorded_outcome == "p1" and self.match.p1_wins > 0:
+            self.match.p1_wins -= 1
+        elif self.recorded_outcome == "p2" and self.match.p2_wins > 0:
+            self.match.p2_wins -= 1
+        elif self.recorded_outcome == "tie" and self.match.ties > 0:
+            self.match.ties -= 1
+        self.recorded_outcome = None
+
+    def _auto_advance_ai(self, max_ai_steps: int = 250) -> None:
+        if self.session is None or self.ai is None:
+            return
+        steps = 0
+        while not self.session.done and self.session.acting_player != self.human_id and steps < max_ai_steps:
+            actor = self.session.acting_player
+            obs_ai = self.session.observe(actor)
+            ai_idx = self.ai.select_action_index(obs_ai, self.session.last_info)
+            action_obj = self.session.available_actions[ai_idx]
+            label = self.session.describe_action(action_obj)
+            self.session.step_index(ai_idx, elapsed_seconds=3)
+            self.event_log.append({"actor": "AI", "text": label})
+            steps += 1
+        self._record_outcome_if_done()
+
+    def _build_legal_actions_view(self) -> list[dict[str, Any]]:
+        if self.session is None or self.session.done or self.session.acting_player != self.human_id:
+            return []
+        avail = self.session.available_actions
+        is_choosing = bool(self.session.last_info.get("is_choosing_card", False))
+        prompt = self.session.last_info.get("prompt")
+        is_hidden_pick = bool(
+            is_choosing
+            and (
+                getattr(prompt, "hidden", False)
+                or "prize" in str(getattr(prompt, "tips", "")).lower()
+            )
+        )
+
+        grouped: list[dict[str, Any]] = []
+        seen_labels: dict[str, dict[str, Any]] = {}
+
+        for idx, act in enumerate(avail):
+            raw_label = self.session.describe_action(act)
+            cls_name = type(act).__name__
+
+            label = raw_label
+            if cls_name in ("AttachEnergyAction", "UseToolAction", "EvolvePokemonAction"):
+                tgt = getattr(act, "target", None)
+                if tgt is not None:
+                    label = f"{raw_label}{_format_target_tag(tgt)}"
+            elif is_hidden_pick:
+                label = f"Prize Option #{idx + 1} ({raw_label})"
+
+            if not is_hidden_pick and label in seen_labels:
+                seen_labels[label]["duplicate_count"] += 1
+                continue
+
+            entry = {
+                "index": idx,
+                "label": label,
+                "raw_label": raw_label,
+                "category": _action_category(act, is_choosing),
+                "duplicate_count": 1,
+            }
+            seen_labels[label] = entry
+            grouped.append(entry)
+
+        return grouped
+
+    def step_human_action(self, action_index: int, elapsed_seconds: int = 2) -> dict[str, Any]:
+        if self.session is None or self.coach_ai is None:
+            raise RuntimeError("No active match. Start a match first.")
+        if self.session.done:
+            raise ValueError("Game is already finished.")
+        if self.session.acting_player != self.human_id:
+            self._auto_advance_ai()
+            return self.build_state_payload()
+
+        avail = self.session.available_actions
+        if action_index < 0 or action_index >= len(avail):
+            raise IndexError(f"Action index {action_index} out of range (0..{len(avail) - 1})")
+
+        chosen_label = self.session.describe_action(avail[action_index])
+        self.pre_move_advice = None
+        self.last_coach_note = None
+
+        if self.mode == "coaching" and not self.session.last_info.get("is_choosing_card", False):
+            obs_before = self.session.observe(self.human_id)
+            rec_idx = self.coach_ai.select_action_index(obs_before, self.session.last_info)
+            rec_label = self.session.describe_action(avail[rec_idx])
+            if chosen_label != rec_label:
+                self.last_coach_note = (
+                    f"You chose '{chosen_label}'; Coach preferred '{rec_label}'."
+                )
+
+        self.session.step_index(action_index, elapsed_seconds=max(1, min(int(elapsed_seconds), 600)))
+        self.event_log.append({"actor": "YOU", "text": chosen_label})
+        self._auto_advance_ai()
+        self._record_outcome_if_done()
+        return self.build_state_payload()
+
+    def ask_coach(self) -> dict[str, Any]:
+        if self.session is None or self.coach_ai is None:
+            raise RuntimeError("No active match.")
+        if self.mode != "coaching":
+            raise PermissionError("Pre-move Coach advice is allowed in Coaching Mode only.")
+        if self.session.done:
+            raise ValueError("Game is already finished.")
+
+        avail = self.session.available_actions
+        obs = self.session.observe(self.human_id)
+        rec_idx = self.coach_ai.select_action_index(obs, self.session.last_info)
+        rec_label = self.session.describe_action(avail[rec_idx])
+        self.pre_move_advice = {
+            "action_index": rec_idx,
+            "action_label": rec_label,
+        }
+        return {
+            "advice": self.pre_move_advice,
+            "state": self.build_state_payload(),
+        }
+
+    def undo(self) -> dict[str, Any]:
+        if self.session is None:
+            raise RuntimeError("No active match.")
+        if self.mode != "coaching":
+            raise PermissionError("Undo is allowed in Coaching Mode only.")
+        self._revert_recorded_outcome_if_any()
+        ok = self.session.undo_to_player_turn(self.human_id)
+        self.pre_move_advice = None
+        self.last_coach_note = "Reverted to your previous decision." if ok else "Nothing to undo yet."
+        if ok:
+            self.event_log.append({"actor": "SYS", "text": "Undo: reverted to your previous decision."})
+        return self.build_state_payload()
+
+    def toggle_odds(self, hide_odds: bool) -> dict[str, Any]:
+        self.hide_odds = bool(hide_odds)
+        return self.build_state_payload()
+
+    def save_replay(self) -> dict[str, Any]:
+        if self.session is None or self.match is None:
+            raise RuntimeError("No active match to save.")
+        path = save_game_replay(f"web_g{self.match.game_number}", self.session.export_replay())
+        self.event_log.append({"actor": "SYS", "text": f"Saved replay: {path.name}"})
+        return {"filename": path.name, "path": str(path)}
+
+    def build_state_payload(self) -> dict[str, Any]:
+        if self.session is None or self.match is None:
+            return {"active": False, "meta": self.get_meta()}
+
+        obs = self.session.observe(self.human_id)
+        me = obs["self"]
+        opp = obs["opponent"]
+        assert opp["hand"] is None
+
+        coach_payload: dict[str, Any] | None = None
+        if self.mode == "coaching":
+            snap = analyze_live_position(
+                obs,
+                your_deck_counts=self.player_counts,
+                opp_deck_counts=self.opp_counts,
+                opp_archetype=PLAYABLE_DECKS[self.opp_deck_key]["archetype"],
+                hide_odds=self.hide_odds,
+            )
+            coach_payload = {
+                "your_easiest_map": snap["your_easiest_map"],
+                "opponent_easiest_map": snap["opponent_easiest_map"],
+                "denial_warnings": snap["denial_warnings"],
+                "threat_reliability": snap["threat_reliability"],
+                "threats": [
+                    {
+                        "name": t.name,
+                        "category": t.category,
+                        "estimated_likelihood": t.estimated_likelihood,
+                        "in_hand_prob": t.in_hand_prob,
+                        "next_turn_prob": t.next_turn_prob,
+                        "remaining_copies": t.remaining_copies,
+                        "mitigation": t.mitigation,
+                        "play_around_cost": t.play_around_cost,
+                    }
+                    for t in snap["threats"]
+                ],
+                "odds_hidden": bool(snap.get("odds_hidden", False)),
+                "win_prob_pct": snap.get("win_prob_pct"),
+                "win_prob_reliability": snap.get("win_prob_reliability"),
+                "draw_and_prize_odds": snap.get("draw_and_prize_odds", {}),
+                "last_coach_note": self.last_coach_note,
+                "pre_move_advice": self.pre_move_advice,
+            }
+
+        prompt = self.session.last_info.get("prompt")
+        prompt_tips = str(getattr(prompt, "tips", "") or "") if prompt else ""
+
+        winner_label = None
+        if self.session.done:
+            if self.session.winner == PlayerId.PLAYER1:
+                winner_label = f"You ({self.match.deck1_name})"
+            elif self.session.winner == PlayerId.PLAYER2:
+                winner_label = f"AI ({self.match.deck2_name})"
+            else:
+                winner_label = "Draw (Time)"
+
+        return {
+            "active": True,
+            "mode": self.mode,
+            "ai_level": self.ai_level,
+            "bo3": self.bo3,
+            "hide_odds": self.hide_odds,
+            "seed": self.session.seed,
+            "turn_number": obs.get("turn_number", 0),
+            "done": self.session.done,
+            "winner": winner_label,
+            "can_next_bo3_game": bool(self.bo3 and self.session.done and not self.match.is_match_over),
+            "match_score": {
+                "game_number": self.match.game_number,
+                "p1_wins": self.match.p1_wins,
+                "p2_wins": self.match.p2_wins,
+                "ties": self.match.ties,
+                "match_winner": self.match.match_winner,
+                "is_match_over": self.match.is_match_over,
+                "deck1_name": self.match.deck1_name,
+                "deck2_name": self.match.deck2_name,
+            },
+            "clock": {
+                "formatted": self.session.clock.format_remaining(),
+                "remaining_seconds": self.session.clock.remaining_seconds,
+                "overtime_remaining_seconds": self.session.clock.overtime_remaining_seconds,
+                "time_called": self.session.clock.time_called,
+                "extra_turns_remaining": self.session.clock.extra_turns_remaining,
+            },
+            "stadium": [_enrich_card(s) for s in obs.get("stadium", [])],
+            "self": {
+                "active": [_enrich_pokemon(m) for m in me.get("active", [])],
+                "bench": [_enrich_pokemon(m) for m in me.get("bench", [])],
+                "hand": [_enrich_card(c) for c in (me.get("hand") or [])],
+                "hand_count": me.get("hand_count", 0),
+                "deck_count": me.get("deck_count", 0),
+                "prize_count": me.get("prize_count", 0),
+                "discard": [_enrich_card(c) for c in me.get("discard", [])],
+                "fighting_damage_bonus": int(me.get("fighting_damage_bonus", 0)),
+            },
+            "opponent": {
+                "active": [_enrich_pokemon(m) for m in opp.get("active", [])],
+                "bench": [_enrich_pokemon(m) for m in opp.get("bench", [])],
+                "hand": None,
+                "hand_count": opp.get("hand_count", 0),
+                "deck_count": opp.get("deck_count", 0),
+                "prize_count": opp.get("prize_count", 0),
+                "discard": [_enrich_card(c) for c in opp.get("discard", [])],
+                "fighting_damage_bonus": int(opp.get("fighting_damage_bonus", 0)),
+            },
+            "is_choosing_card": bool(self.session.last_info.get("is_choosing_card", False)),
+            "prompt_tips": prompt_tips,
+            "legal_actions": self._build_legal_actions_view(),
+            "coach": coach_payload,
+            "event_log": self.event_log[-40:],
+            "meta": self.get_meta(),
+        }

@@ -5,10 +5,12 @@ import json
 import re
 import sys
 from pathlib import Path
+from typing import Any
 
-from fastapi import FastAPI, File, Form, Request, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 if str(ROOT) not in sys.path:
@@ -29,12 +31,38 @@ from src.deck_io.storage import (
     save_confirmed_deck,
     save_game_replay,
 )
+from src.web.session_manager import WebMatchManager
 
 app = FastAPI(title="PTCG Trainer Local UI")
 
 CACHE_DIR = ROOT / "data" / "tcgdex_cache"
 CACHE_DIR.mkdir(parents=True, exist_ok=True)
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+STATIC_DIR.mkdir(parents=True, exist_ok=True)
+
 app.mount("/cards-img", StaticFiles(directory=str(CACHE_DIR)), name="cards-img")
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+match_manager = WebMatchManager()
+
+
+class NewMatchRequest(BaseModel):
+    player_deck: str = "mega_lucario_hariyama_las_vegas"
+    opp_deck: str = "dragapult_ex_las_vegas"
+    mode: str = "coaching"
+    ai_level: str = "strong"
+    bo3: bool = False
+    hide_odds: bool = False
+    seed: int | None = None
+
+
+class ActionRequest(BaseModel):
+    action_index: int
+    elapsed_seconds: int = 2
+
+
+class ToggleOddsRequest(BaseModel):
+    hide_odds: bool
 
 
 def _safe_upload_name(filename: str | None) -> str:
@@ -94,19 +122,27 @@ def _render_review_form(entries: list, heading: str, raw_text: str | None = None
         <br/>
         <button type="submit">Validate & Save Playable Deck</button>
       </form>
-      <br/><a href="/">Back</a>
+      <br/><a href="/tools">Back to Deck Tools</a> | <a href="/">Play Match UI</a>
     </body></html>
     """
 
 
 @app.get("/", response_class=HTMLResponse)
 def home() -> str:
+    index_file = STATIC_DIR / "index.html"
+    if index_file.exists():
+        return index_file.read_text(encoding="utf-8")
+    return tools_page()
+
+
+@app.get("/tools", response_class=HTMLResponse)
+def tools_page() -> str:
     imgs = sorted(p.name for p in CACHE_DIR.glob("*.webp"))[:12]
     img_html = "".join(
         f'<div style="display:inline-block;margin:4px;text-align:center;">'
         f'<img src="/cards-img/{name}" width="110" alt="{name}"/><br/><small>{name}</small></div>'
         for name in imgs
-    ) or "<p>No cached images yet. Run Stage 1 image cache or download more cards.</p>"
+    ) or "<p>No cached images yet. Run scripts/cache_stage2_images.py to download Stage 2 art.</p>"
 
     sample_pm = evaluate_board_denial(
         your_prizes_left=4,
@@ -126,7 +162,8 @@ def home() -> str:
 
     return f"""
     <html><body style="font-family:sans-serif;max-width:960px;margin:24px auto;">
-      <h2>PTCG Trainer ? Local UI (Offline)</h2>
+      <p><a href="/"><b>? Back to Playable Match Table</b></a></p>
+      <h2>PTCG Trainer - Deck Import & Tools (Offline)</h2>
       <p><b>Saved positions:</b> {positions}</p>
       <p><b>Playable confirmed decks:</b> {saved_decks}</p>
       <h3>Cached Card Images (Sample)</h3>
@@ -155,6 +192,84 @@ def home() -> str:
     """
 
 
+@app.get("/api/meta")
+def api_meta() -> dict[str, Any]:
+    return match_manager.get_meta()
+
+
+@app.get("/api/match/state")
+def api_match_state() -> dict[str, Any]:
+    return match_manager.build_state_payload()
+
+
+@app.post("/api/match/new")
+def api_new_match(req: NewMatchRequest) -> dict[str, Any]:
+    try:
+        return match_manager.start_match(
+            player_deck=req.player_deck,
+            opp_deck=req.opp_deck,
+            mode=req.mode,
+            ai_level=req.ai_level,
+            bo3=req.bo3,
+            hide_odds=req.hide_odds,
+            seed=req.seed,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/match/action")
+def api_match_action(req: ActionRequest) -> dict[str, Any]:
+    try:
+        return match_manager.step_human_action(
+            action_index=req.action_index,
+            elapsed_seconds=req.elapsed_seconds,
+        )
+    except (IndexError, ValueError, RuntimeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/match/coach")
+def api_match_coach() -> dict[str, Any]:
+    try:
+        return match_manager.ask_coach()
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/match/undo")
+def api_match_undo() -> dict[str, Any]:
+    try:
+        return match_manager.undo()
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/match/toggle-odds")
+def api_toggle_odds(req: ToggleOddsRequest) -> dict[str, Any]:
+    return match_manager.toggle_odds(req.hide_odds)
+
+
+@app.post("/api/match/save-replay")
+def api_save_replay() -> dict[str, Any]:
+    try:
+        return match_manager.save_replay()
+    except RuntimeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/match/next-game")
+def api_next_game() -> dict[str, Any]:
+    try:
+        return match_manager.start_next_bo3_game()
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @app.post("/import-deck", response_class=HTMLResponse)
 def import_deck(deck_text: str = Form(...)) -> str:
     fmt_path = ROOT / "config" / "formats" / "standard_2026_27.json"
@@ -171,7 +286,7 @@ async def import_ocr(file: UploadFile = File(...)) -> str:
     entries, raw_text = ocr_image_to_entries(tmp_path)
     fmt_path = ROOT / "config" / "formats" / "standard_2026_27.json"
     checked = check_entries_legality(entries, fmt_path)
-    return _render_review_form(checked, "OCR Review ? Confirm Every Card", raw_text=raw_text)
+    return _render_review_form(checked, "OCR Review - Confirm Every Card", raw_text=raw_text)
 
 
 @app.post("/confirm-deck", response_class=HTMLResponse)
@@ -203,7 +318,7 @@ async def confirm_deck(request: Request) -> str:
             "<html><body style='font-family:sans-serif;max-width:720px;margin:24px auto;'>"
             "<h3>No cards checked</h3>"
             "<p>Check at least one card before validating.</p>"
-            "<a href='/'>Back</a></body></html>"
+            "<a href='/tools'>Back</a></body></html>"
         )
 
     ok, blocked, errors = validate_deck_for_play(confirmed_cards)
@@ -221,7 +336,7 @@ async def confirm_deck(request: Request) -> str:
             f"<ul>{err_items}</ul>"
             "<table border='1' cellpadding='6' cellspacing='0'>"
             "<tr><th>Qty</th><th>Card</th><th>Set/Num</th><th>Blocking Reason</th></tr>"
-            f"{blocked_rows}</table><br/><a href='/'>Back</a></body></html>"
+            f"{blocked_rows}</table><br/><a href='/tools'>Back</a></body></html>"
         )
 
     path = save_confirmed_deck(deck_name, confirmed_cards)
@@ -231,7 +346,7 @@ async def confirm_deck(request: Request) -> str:
         "<h3>Playable Deck Saved</h3>"
         f"<p>Saved <b>{len(confirmed_cards)}</b> verified lines (<b>{total}</b> total cards) to:<br/>"
         f"<code>{html.escape(str(path))}</code></p>"
-        "<a href='/'>Back</a></body></html>"
+        "<a href='/tools'>Back</a> | <a href='/'>Play Match UI</a></body></html>"
     )
 
 
@@ -239,4 +354,4 @@ async def confirm_deck(request: Request) -> str:
 def save_position(name: str = Form(...), your_prizes: int = Form(...), opp_prizes: int = Form(...)) -> str:
     path = save_board_position(name, {"your_prizes_left": your_prizes, "opp_prizes_left": opp_prizes})
     save_game_replay(name, {"position_file": str(path), "note": "Position snapshot"})
-    return f"<p>Saved position to <code>{html.escape(str(path))}</code>. <a href='/'>Back</a></p>"
+    return f"<p>Saved position to <code>{html.escape(str(path))}</code>. <a href='/tools'>Back</a></p>"

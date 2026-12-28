@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PTCG Trainer - Local Playmat & Live Coach</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">PTCG Trainer ? Standard 2026-27 (H-I-J)</div>
+    <div class="status-pills" id="statusPills">
+      <span class="pill">No Active Match</span>
+    </div>
+    <div class="top-controls">
+      <button id="btnCoach" class="coach-btn" disabled>Ask Coach</button>
+      <button id="btnUndo" disabled>Undo</button>
+      <button id="btnSaveReplay" disabled>Save Replay</button>
+      <a href="/tools" class="pill">Deck Import & Tools</a>
+    </div>
+  </header>
+
+  <section class="setup-bar">
+    <label>Your Deck
+      <select id="selPlayerDeck">
+        <option value="mega_lucario_hariyama_las_vegas">Mega Lucario ex / Hariyama</option>
+        <option value="dragapult_ex_las_vegas">Dragapult ex (Las Vegas H-I-J)</option>
+      </select>
+    </label>
+    <label>Opponent Deck
+      <select id="selOppDeck">
+        <option value="dragapult_ex_las_vegas">Dragapult ex (Las Vegas H-I-J)</option>
+        <option value="mega_lucario_hariyama_las_vegas">Mega Lucario ex / Hariyama</option>
+      </select>
+    </label>
+    <label>Mode
+      <select id="selMode">
+        <option value="coaching">Coaching (Live Coach + Undo)</option>
+        <option value="regular">Regular (Tournament / No Undo)</option>
+      </select>
+    </label>
+    <label>AI Tier
+      <select id="selAiLevel">
+        <option value="strong">Strong Baseline</option>
+        <option value="basic">Basic</option>
+        <option value="random">Random</option>
+      </select>
+    </label>
+    <label><input type="checkbox" id="chkBo3" /> Bo3 (50m Clock)</label>
+    <label><input type="checkbox" id="chkHideOdds" /> Hide Odds</label>
+    <label>Seed <input type="number" id="inpSeed" placeholder="Random" style="width:90px;" /></label>
+    <button id="btnStartMatch" class="primary">Start New Match</button>
+    <span id="artStatus" style="font-size:11px;color:#94a3b8;"></span>
+  </section>
+
+  <main class="layout">
+    <section class="board-col">
+      <div id="winnerBanner" class="winner-banner" style="display:none;"></div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <span id="oppTitle">Opponent Board</span>
+          <div class="zone-stats" id="oppStats"></div>
+        </div>
+        <div class="play-row">
+          <div class="slot-group">
+            <div class="slot-label">Active</div>
+            <div class="cards-strip" id="oppActive"></div>
+          </div>
+          <div class="slot-group" style="flex:1;">
+            <div class="slot-label">Bench</div>
+            <div class="cards-strip" id="oppBench"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="center-strip" id="centerStrip">
+        <div id="stadiumBox">Stadium: <b>None</b></div>
+        <div id="buffBox"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <span id="yourTitle">Your Board</span>
+          <div class="zone-stats" id="yourStats"></div>
+        </div>
+        <div class="play-row">
+          <div class="slot-group">
+            <div class="slot-label">Active</div>
+            <div class="cards-strip" id="yourActive"></div>
+          </div>
+          <div class="slot-group" style="flex:1;">
+            <div class="slot-label">Bench</div>
+            <div class="cards-strip" id="yourBench"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <span>Legal Actions</span>
+          <span id="actionCount" style="color:#94a3b8;"></span>
+        </div>
+        <div id="promptBanner" class="prompt-banner" style="display:none;"></div>
+        <div id="actionsGrid" class="actions-grid">
+          <span style="color:#94a3b8;">Click "Start New Match" above to begin playing.</span>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <span>Your Hand</span>
+          <span id="handCountLabel"></span>
+        </div>
+        <div id="yourHand" class="hand-strip"></div>
+      </div>
+    </section>
+
+    <aside class="sidebar-col">
+      <div class="panel" id="coachPanel">
+        <div class="panel-header">
+          <span>Live Coach ? Board Denial</span>
+          <label style="font-size:11px;text-transform:none;cursor:pointer;">
+            <input type="checkbox" id="chkLiveHideOdds" /> Hide Odds
+          </label>
+        </div>
+        <div id="coachBody" style="color:#94a3b8;font-size:12.5px;">
+          Start a match in Coaching Mode to see Prize Maps, Board Denial Alerts, and Hypergeometric Opponent Threat Odds.
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <span>Match Log</span>
+        </div>
+        <div id="eventLog" class="log-box"></div>
+      </div>
+    </aside>
+  </main>
+
+  <div id="discardModal" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="panel-header">
+        <span id="discardModalTitle">Discard Pile</span>
+        <button id="btnCloseModal">Close</button>
+      </div>
+      <div id="discardModalBody" class="hand-strip"></div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
