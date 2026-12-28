@@ -178,3 +178,58 @@ def test_going_first_and_going_second_turn_rules() -> None:
         for a in t1_actions
     )
     assert not any(isinstance(a, EvolvePokemonAction) for a in t1_actions)
+
+
+def test_premium_power_pro_updates_attack_preview_and_coach_lethal() -> None:
+    """Playing Premium Power Pro updates describe_action() damage and AI lethal detection."""
+    from ptcg.core.action import AttackAction
+    from ptcg.core.card_registry import registry
+    from ptcg.core.enums import CardPosition, CardType, PokemonPosition
+
+    d_luc, _ = load_config_deck_lines("mega_lucario_hariyama_las_vegas")
+    d_pult, _ = load_config_deck_lines("dragapult_ex_las_vegas")
+
+    session = EngineSession(d_luc, d_pult, seed=77, mode="coaching")
+    session.step_index(0)
+    session.step_index(0)
+
+    state = session.env.gamestate
+    state.turn = PlayerId.PLAYER1
+    state.turn_number = 4
+    state.player1.firstTurn = False
+    state.player1.prize = state.player1.prize[:2]
+
+    mega = registry.get("MEG-077")()
+    e1, e2 = registry.get("SVE-006")(), registry.get("SVE-006")()
+    mega.energy = [CardType.FIGHTING, CardType.FIGHTING]
+    mega.attachment = [e1, e2]
+    mega.position = PokemonPosition.ACTIVE
+    mega.cardPosition = CardPosition.ACTIVE
+    mega.index = 1
+    state.player1.active = [mega]
+
+    pult = registry.get("TWM-130")()
+    pult.hp = 300
+    pult.position = PokemonPosition.ACTIVE
+    pult.cardPosition = CardPosition.ACTIVE
+    pult.index = 1
+    state.player2.active = [pult]
+
+    # Before Premium Power Pro: Mega Brave prints 270 damage
+    actions_before = state.player1.get_actions(state)
+    brave_before = next(a for a in actions_before if isinstance(a, AttackAction) and a.attack.name == "Mega Brave")
+    assert "for 270 damage" in session.describe_action(brave_before)
+
+    # After 1x Premium Power Pro (+30): preview updates to 300 damage & AI sees immediate lethal
+    state.player1.fighting_damage_bonus = 30
+    obs = session.observe(PlayerId.PLAYER1)
+    assert obs["self"]["fighting_damage_bonus"] == 30
+    label_after = session.describe_action(brave_before)
+    assert "for 300 damage" in label_after
+    assert "+30 Premium Power Pro" in label_after
+
+    agent = BaselineAgent(level="strong", seed=1)
+    actions_after = state.player1.get_actions(state)
+    pick_idx = agent.select_action_index(obs, {"raw_available_actions": actions_after, "is_choosing_card": False})
+    picked = actions_after[pick_idx]
+    assert isinstance(picked, AttackAction) and picked.attack.name == "Mega Brave"

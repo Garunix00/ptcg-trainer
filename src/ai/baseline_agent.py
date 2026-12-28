@@ -106,18 +106,24 @@ def _obs_prize_value(mon_dict: dict[str, Any] | None) -> int:
     return 1
 
 
-def _estimate_attack_damage(action: Any, opp_active: dict[str, Any] | None) -> int:
+def _estimate_attack_damage(
+    action: Any, opp_active: dict[str, Any] | None, fighting_bonus: int = 0
+) -> int:
     atk = getattr(action, "attack", None)
     dmg = int(getattr(atk, "damage", 0))
     if dmg <= 0 or not opp_active:
         return dmg
+    src_type = getattr(getattr(action, "source", None), "cardType", None)
+    if src_type == CardType.FIGHTING and fighting_bonus > 0:
+        dmg += fighting_bonus
     atk_name = getattr(atk, "name", "")
     if atk_name == "Cosmic Beam":
         return dmg  # Ignores Weakness & Resistance
-    src_type = getattr(getattr(action, "source", None), "cardType", None)
     opp_name = str(opp_active.get("name", ""))
     if src_type == CardType.FIGHTING and opp_name in FIGHTING_WEAK_NAMES:
         return dmg * 2
+    if src_type == CardType.FIGHTING and opp_name == "Munkidori":
+        return max(0, dmg - 30)
     return dmg
 
 
@@ -335,7 +341,13 @@ class BaselineAgent:
             score += 18.0
         return score
 
-    def _has_winning_attack_now(self, avail, opp_active: dict[str, Any] | None, your_prizes: int) -> bool:
+    def _has_winning_attack_now(
+        self,
+        avail,
+        opp_active: dict[str, Any] | None,
+        your_prizes: int,
+        fighting_bonus: int = 0,
+    ) -> bool:
         if not opp_active:
             return False
         opp_hp = int(opp_active.get("hp", 999))
@@ -344,7 +356,7 @@ class BaselineAgent:
             return False
         for a in avail:
             if type(a).__name__ == "AttackAction":
-                if _estimate_attack_damage(a, opp_active) >= opp_hp:
+                if _estimate_attack_damage(a, opp_active, fighting_bonus=fighting_bonus) >= opp_hp:
                     return True
         return False
 
@@ -361,7 +373,8 @@ class BaselineAgent:
         my_active = self_obs["active"][0] if self_obs.get("active") else None
         opp_active = opp_obs["active"][0] if opp_obs.get("active") else None
         has_attack_action = any(type(a).__name__ == "AttackAction" for a in avail)
-        has_lethal_now = self._has_winning_attack_now(avail, opp_active, your_prizes)
+        fighting_bonus = int(self_obs.get("fighting_damage_bonus", 0))
+        has_lethal_now = self._has_winning_attack_now(avail, opp_active, your_prizes, fighting_bonus=fighting_bonus)
 
         # Attack evaluation (immediate game-winning KO always takes #1 priority!)
         if cls_name == "AttackAction":
@@ -375,7 +388,7 @@ class BaselineAgent:
             if atk_name == "Tuck Tail" and len(bench_names) == 0:
                 return -100.0
 
-            eff_dmg = _estimate_attack_damage(action, opp_active)
+            eff_dmg = _estimate_attack_damage(action, opp_active, fighting_bonus=fighting_bonus)
             if eff_dmg >= opp_hp and eff_dmg > 0 and opp_prizes_val >= your_prizes:
                 return 600.0 + eff_dmg  # Take guaranteed winning KO immediately!
 

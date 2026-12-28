@@ -31,6 +31,8 @@ def print_board(session: EngineSession, human: PlayerId) -> None:
     )
     if obs.get("stadium"):
         print("Stadium:", obs["stadium"][0]["name"])
+    if me.get("fighting_damage_bonus", 0) > 0:
+        print(f"Active Buff: +{me['fighting_damage_bonus']} Fighting damage to Opp Active (Premium Power Pro)")
     print("OPP ACTIVE:", [(m["name"], f"{m['hp']} HP", m["energy"], m["tool"]) for m in opp["active"]])
     print("OPP BENCH: ", [(m["name"], f"{m['hp']} HP", m["energy"]) for m in opp["bench"]])
     print(f"OPP Hand: {opp['hand_count']} | Deck: {opp['deck_count']} | Discard: {len(opp['discard'])}")
@@ -187,7 +189,7 @@ def main() -> None:
             chosen_label = session.describe_action(avail[choice])
             rec_label = session.describe_action(avail[rec_idx])
             session.step_index(choice, elapsed_seconds=elapsed)
-            if args.mode == "coaching" and choice != rec_idx and not session.last_info.get("is_choosing_card"):
+            if args.mode == "coaching" and chosen_label != rec_label and not session.last_info.get("is_choosing_card"):
                 print(f"  [Coach Note] You chose '{chosen_label}'; coach preferred '{rec_label}'.")
 
         match.record_game_result(session)

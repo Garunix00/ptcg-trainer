@@ -13,7 +13,7 @@ if str(ROOT / "external" / "ptcg-engine" / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "external" / "ptcg-engine" / "src"))
 
 from src.cards.plugin_loader import register_trainer_cards
-from ptcg.core.enums import PlayerId
+from ptcg.core.enums import CardType, PlayerId
 from ptcg.core.envs import PokemonTCG
 
 
@@ -189,12 +189,63 @@ class EngineSession:
 
     def observe(self, viewer_id: PlayerId) -> dict[str, Any]:
         """Return strictly masked observation for viewer_id (never exposes hidden opponent cards)."""
-        return self.env.observe(viewer_id)
+        obs = self.env.observe(viewer_id)
+        state = self.env.gamestate
+        viewer = state.player1 if viewer_id == PlayerId.PLAYER1 else state.player2
+        opp = state.player2 if viewer_id == PlayerId.PLAYER1 else state.player1
+        obs["self"]["fighting_damage_bonus"] = int(getattr(viewer, "fighting_damage_bonus", 0))
+        obs["opponent"]["fighting_damage_bonus"] = int(getattr(opp, "fighting_damage_bonus", 0))
+        return obs
+
+    def _effective_attack_preview(self, action: Any) -> tuple[int, int, list[str]]:
+        src = getattr(action, "source", None)
+        tgt = getattr(action, "target", None)
+        atk = getattr(action, "attack", None)
+        base_dmg = int(getattr(atk, "damage", 0))
+        if base_dmg <= 0 or src is None:
+            return base_dmg, base_dmg, []
+
+        state = self.env.gamestate
+        actor_player = state.player1 if getattr(action, "playerId", None) == PlayerId.PLAYER1 else state.player2
+        opp_player = state.player2 if actor_player is state.player1 else state.player1
+        mods: list[str] = []
+
+        pre_wr = base_dmg
+        bonus = int(getattr(actor_player, "fighting_damage_bonus", 0))
+        if (
+            bonus > 0
+            and getattr(src, "cardType", None) == CardType.FIGHTING
+            and tgt in opp_player.active
+        ):
+            pre_wr += bonus
+            mods.append(f"+{bonus} Premium Power Pro")
+
+        final_dmg = pre_wr
+        atk_name = getattr(atk, "name", "")
+        if atk_name != "Cosmic Beam" and tgt is not None:
+            src_type = getattr(src, "cardType", None)
+            if src_type in getattr(tgt, "weakness", []):
+                final_dmg = pre_wr * 2
+                mods.append("x2 Weakness")
+            elif src_type in getattr(tgt, "resistance", []):
+                final_dmg = max(0, pre_wr - 30)
+                mods.append("-30 Resistance")
+
+        return base_dmg, final_dmg, mods
 
     def describe_action(self, action: Any) -> str:
         if hasattr(action, "to_nl"):
             try:
-                return str(action.to_nl())
+                base_label = str(action.to_nl())
+                if type(action).__name__ == "AttackAction":
+                    base_dmg, final_dmg, mods = self._effective_attack_preview(action)
+                    if mods:
+                        detail = f"for {final_dmg} damage (base {base_dmg}, {', '.join(mods)})"
+                        token = f"for {base_dmg} damage"
+                        if token in base_label:
+                            return base_label.replace(token, detail, 1)
+                        return f"{base_label} -> {final_dmg} dmg ({', '.join(mods)})"
+                return base_label
             except Exception:
                 pass
         cls_name = type(action).__name__
