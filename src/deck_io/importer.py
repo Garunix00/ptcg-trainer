@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import json
 import re
@@ -13,7 +13,7 @@ if str(ROOT / "external" / "ptcg-engine" / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "external" / "ptcg-engine" / "src"))
 
 from src.cards.legal_pool import check_card, load_legal_pool
-from src.cards.registry_bridge import REPRINT_ALIASES
+from src.cards.registry_bridge import card_exists_in_engine
 
 
 @dataclass
@@ -26,6 +26,10 @@ class DeckEntry:
     catalog_status: str = "NOT_IN_POOL"
     engine_status: str = "NOT_IMPLEMENTED"
     status: str = "PENDING"
+
+    @property
+    def is_playable(self) -> bool:
+        return self.catalog_status.startswith("LEGAL") and self.engine_status == "ENGINE_VERIFIED"
 
 
 LINE_RE = re.compile(r"^(\d+)\s+(.+?)(?:\s+([A-Z0-9]{2,5})\s+([0-9A-Za-z]+))?$")
@@ -50,7 +54,7 @@ def parse_tcglive_text(text: str) -> list[DeckEntry]:
     entries: list[DeckEntry] = []
     for raw_line in text.splitlines():
         line = raw_line.strip()
-        if not line or line.lower().startswith(("pokémon:", "pokemon:", "trainer:", "energy:", "total cards:")):
+        if not line or line.lower().startswith(("pok?mon:", "pokemon:", "trainer:", "energy:", "total cards:")):
             continue
         m = LINE_RE.match(line)
         if not m:
@@ -73,26 +77,6 @@ def parse_tcglive_text(text: str) -> list[DeckEntry]:
     return entries
 
 
-def _load_engine_card_names() -> set[str]:
-    names: set[str] = set()
-    try:
-        from ptcg.core.card_registry import CardRegistry
-
-        reg = CardRegistry()
-        reg._ensure_loaded()
-        for key, card in getattr(reg, "_cards", {}).items():
-            names.add(str(key).lower())
-            card_name = getattr(card, "name", None)
-            if card_name:
-                names.add(str(card_name).lower())
-    except Exception:
-        pass
-    for k in REPRINT_ALIASES:
-        names.add(k.lower())
-    return names
-
-
-
 def _lookup_pool_category(pool: dict, printing_ids: list[str]) -> str:
     by_id = pool.get("by_id", {})
     for pid in printing_ids:
@@ -101,23 +85,24 @@ def _lookup_pool_category(pool: dict, printing_ids: list[str]) -> str:
             return str(rec["category"]).lower()
     return ""
 
+
 def check_entries_legality(entries: list[DeckEntry], format_path: Path) -> list[DeckEntry]:
-    fmt = json.loads(format_path.read_text(encoding="utf-8-sig"))
+    fmt = json.loads(format_path.read_text(encoding="utf-8"))
     banned = {b.lower() for b in fmt.get("banned_cards", [])}
 
     unreleased_path = ROOT / "config" / "formats" / "unreleased_flowing_fists.json"
-    unreleased_names = set()
+    unreleased_names: set[str] = set()
     if unreleased_path.exists():
-        u_data = json.loads(unreleased_path.read_text(encoding="utf-8-sig"))
+        u_data = json.loads(unreleased_path.read_text(encoding="utf-8"))
         unreleased_names = {c["name"].lower() for c in u_data.get("cards", [])}
 
     pool = load_legal_pool()
-    engine_names = _load_engine_card_names()
 
     for e in entries:
         low = e.name.lower()
         is_basic_energy = _is_basic_energy_name(low)
         pool_res = check_card(e.name, pool=pool, set_code=e.set_code, number=e.number)
+        category = "energy" if is_basic_energy else _lookup_pool_category(pool, pool_res.legal_printings)
 
         # 1. Catalog Legality
         if low in unreleased_names:
@@ -128,34 +113,68 @@ def check_entries_legality(entries: list[DeckEntry], format_path: Path) -> list[
             e.catalog_status = "LEGAL (BASIC ENERGY)"
         elif pool_res.catalog_legal:
             if pool_res.reason == "REPRINT_SAME_NAME":
-                cat = _lookup_pool_category(pool, pool_res.legal_printings)
-                e.catalog_status = "LEGAL (REPRINT)" if "trainer" in cat else "LEGAL (UNMAPPED SET)"
+                e.catalog_status = "LEGAL (REPRINT)" if "trainer" in category else "LEGAL (UNMAPPED SET)"
             else:
                 e.catalog_status = "LEGAL"
         else:
             e.catalog_status = "NOT_IN_POOL"
 
-        # 2. Engine Status
-        if is_basic_energy:
+        # 2. Truthful Engine Status (exact match only, no substring guessing)
+        in_engine = card_exists_in_engine(
+            e.name, set_code=e.set_code, number=e.number, category=category
+        )
+        if pool_res.engine_status == "ENGINE_VERIFIED" and in_engine:
+            e.engine_status = "ENGINE_VERIFIED"
+        elif in_engine:
             e.engine_status = "ENGINE_UNVERIFIED"
-        elif pool_res.engine_status in ("VERIFIED", "SPEC_ONLY"):
-            e.engine_status = pool_res.engine_status
-        elif low in engine_names or any(low in k for k in engine_names):
-            e.engine_status = "ENGINE_UNVERIFIED"
+        elif pool_res.engine_status == "SPEC_ONLY":
+            e.engine_status = "SPEC_ONLY"
         else:
             e.engine_status = "NOT_IMPLEMENTED"
 
         # 3. Summary status
-        if e.catalog_status in ("UNRELEASED", "BANNED"):
+        if e.catalog_status in ("UNRELEASED", "BANNED", "NOT_IN_POOL"):
             e.status = e.catalog_status
-        elif e.engine_status == "VERIFIED" and e.catalog_status.startswith("LEGAL"):
+        elif e.engine_status == "ENGINE_VERIFIED":
             e.status = "LEGAL"
-        elif e.engine_status in ("SPEC_ONLY", "ENGINE_UNVERIFIED"):
+        elif e.engine_status == "ENGINE_UNVERIFIED":
             e.status = "ENGINE_UNVERIFIED"
         else:
             e.status = "UNVERIFIED"
 
     return entries
+
+
+def validate_deck_for_play(cards: list[dict]) -> tuple[bool, list[dict], list[str]]:
+    """Block unfinished, unverified, unreleased, banned, or non-60-card decks."""
+    blocked: list[dict] = []
+    errors: list[str] = []
+
+    total_qty = sum(int(c.get("qty", 0)) for c in cards)
+    if total_qty != 60:
+        errors.append(f"Deck must have exactly 60 cards (currently {total_qty}).")
+
+    for c in cards:
+        cat_status = str(c.get("catalog_status", "NOT_IN_POOL"))
+        eng_status = str(c.get("engine_status", "NOT_IMPLEMENTED"))
+        reasons = []
+        if not cat_status.startswith("LEGAL"):
+            reasons.append(f"Catalog: {cat_status}")
+        if eng_status != "ENGINE_VERIFIED":
+            reasons.append(f"Engine: {eng_status}")
+        if reasons:
+            blocked.append({
+                "qty": int(c.get("qty", 0)),
+                "name": str(c.get("name", "")),
+                "set_code": str(c.get("set_code", "")),
+                "number": str(c.get("number", "")),
+                "reason": " | ".join(reasons),
+            })
+
+    if blocked:
+        errors.append(f"{len(blocked)} card line(s) are unverified or illegal and blocked from play.")
+
+    return (len(errors) == 0), blocked, errors
 
 
 def ocr_image_to_entries(image_path: Path) -> tuple[list[DeckEntry], str]:
@@ -172,4 +191,3 @@ def ocr_image_to_entries(image_path: Path) -> tuple[list[DeckEntry], str]:
         return parse_tcglive_text(raw_text), raw_text
     except Exception as exc:
         return [], f"Offline OCR unavailable ({exc}). Paste TCG Live text and confirm every card."
-

@@ -9,3 +9,9 @@ private_notes/
 
 battle_log/
 external/
+data/models/
+data/positions/
+data/saved_games/
+*.egg-info/
+ptcg-trainer-*.txt
+ptcg-trainer-*.zip

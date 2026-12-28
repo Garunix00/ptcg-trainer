@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import json
 import sys
@@ -40,7 +40,7 @@ class PoolCheckResult:
     name: str
     catalog_legal: bool
     reason: str            # "EXACT_PRINTING" | "REPRINT_SAME_NAME" | "NOT_IN_POOL"
-    engine_status: str     # "VERIFIED" | "SPEC_ONLY" | "NOT_IMPLEMENTED"
+    engine_status: str     # "ENGINE_VERIFIED" | "SPEC_ONLY" | "NOT_IMPLEMENTED"
     legal_printings: list[str]
 
 
@@ -51,26 +51,26 @@ def load_legal_pool(path: Path = POOL_PATH) -> dict:
 
 
 def _load_verified_names() -> tuple[set[str], set[str]]:
-    verified: set[str] = set()
+    engine_verified: set[str] = set()
     spec_only: set[str] = set()
 
     if MANIFEST_PATH.exists():
         m = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
         for name, rec in m.items():
-            if rec.get("verified_by_unit_test"):
-                verified.add(name.lower())
+            if rec.get("implemented_in_engine") and rec.get("verified_by_unit_test"):
+                engine_verified.add(name.lower())
             else:
                 spec_only.add(name.lower())
 
     try:
         from src.cards.n_zoroark_cards import N_ZOROARK_CARD_SPECS
         for name in N_ZOROARK_CARD_SPECS:
-            if name.lower() not in verified:
+            if name.lower() not in engine_verified:
                 spec_only.add(name.lower())
     except Exception:
         pass
 
-    return verified, spec_only
+    return engine_verified, spec_only
 
 
 def _normalize_num(num: str) -> str:
@@ -85,11 +85,11 @@ def check_card(
     number: str = "",
 ) -> PoolCheckResult:
     pool = pool if pool is not None else load_legal_pool()
-    verified, spec_only = _load_verified_names()
+    engine_verified, spec_only = _load_verified_names()
     low = name.lower()
 
-    if low in verified:
-        eng_status = "VERIFIED"
+    if low in engine_verified:
+        eng_status = "ENGINE_VERIFIED"
     elif low in spec_only:
         eng_status = "SPEC_ONLY"
     else:

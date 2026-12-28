@@ -1,4 +1,4 @@
-﻿import json
+import json
 import sys
 from pathlib import Path
 
@@ -9,30 +9,59 @@ if str(ROOT) not in sys.path:
 from src.ai.evaluator import ValueWeights
 from src.ai.search import CandidateAction, select_best_action
 from src.coach.drills import expand_deck, run_opening_hand_drill
-from src.deck_io.importer import check_entries_legality, parse_tcglive_text
+from src.deck_io.importer import check_entries_legality, parse_tcglive_text, validate_deck_for_play
 
 
-def test_importer_and_legality_gates() -> None:
-    raw = "4 Dreepy TWM 128\n3 Mega Lucario ex MEG 77"
+def test_importer_truthful_engine_status_and_no_substring_bugs() -> None:
+    raw = (
+        "4 Dreepy TWM 128\n"
+        "3 Mega Lucario ex MEG 77\n"
+        "4 Crispin SCR 133\n"
+        "1 Switch MEG 130\n"
+        "1 Fake Switch Card MEG 999"
+    )
     entries = check_entries_legality(
         parse_tcglive_text(raw),
         ROOT / "config" / "formats" / "standard_2026_27.json",
     )
-    assert len(entries) == 2
-
     by_name = {e.name: e for e in entries}
-    assert by_name["Dreepy"].catalog_status.startswith("LEGAL")
-    assert by_name["Dreepy"].engine_status != "VERIFIED"
-    assert by_name["Dreepy"].status != "LEGAL"
 
-    assert by_name["Mega Lucario ex"].catalog_status.startswith("LEGAL")
-    assert by_name["Mega Lucario ex"].engine_status == "VERIFIED"
-    assert by_name["Mega Lucario ex"].status == "LEGAL"
+    # Exists in upstream ptcg-engine, not yet audited by our tests -> ENGINE_UNVERIFIED
+    assert by_name["Dreepy"].catalog_status == "LEGAL"
+    assert by_name["Dreepy"].engine_status == "ENGINE_UNVERIFIED"
+    assert by_name["Crispin"].engine_status == "ENGINE_UNVERIFIED"
+    assert by_name["Switch"].engine_status == "ENGINE_UNVERIFIED"
+
+    # Standalone helper spec only, not yet a real ptcg-engine class -> SPEC_ONLY
+    assert by_name["Mega Lucario ex"].catalog_status == "LEGAL"
+    assert by_name["Mega Lucario ex"].engine_status == "SPEC_ONLY"
+    assert by_name["Mega Lucario ex"].is_playable is False
+
+    # Substring bug regression check: must NOT match Switch or Switch Cart
+    assert by_name["Fake Switch Card"].engine_status == "NOT_IMPLEMENTED"
+
+
+def test_validate_deck_for_play_blocks_unverified_cards() -> None:
+    unverified_deck = [
+        {
+            "qty": 60,
+            "name": "Mega Lucario ex",
+            "set_code": "MEG",
+            "number": "77",
+            "catalog_status": "LEGAL",
+            "engine_status": "SPEC_ONLY",
+        }
+    ]
+    ok, blocked, errors = validate_deck_for_play(unverified_deck)
+    assert ok is False
+    assert len(blocked) == 1
+    assert "SPEC_ONLY" in blocked[0]["reason"]
+    assert errors
 
 
 def test_stage4_meta_registry_has_11_entries() -> None:
     meta = json.loads(
-        (ROOT / "config" / "decks" / "stage4_top10_meta.json").read_text(encoding="utf-8-sig")
+        (ROOT / "config" / "decks" / "stage4_top10_meta.json").read_text(encoding="utf-8")
     )
     assert len(meta["decks"]) == 11
     assert "n_zoroark_ex" in meta["decks"]

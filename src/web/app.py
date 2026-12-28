@@ -1,7 +1,8 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import html
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -15,7 +16,12 @@ if str(ROOT) not in sys.path:
 
 from src.coach.prize_map import PokemonSlot, evaluate_board_denial
 from src.coach.threat_estimator import estimate_opponent_threats
-from src.deck_io.importer import check_entries_legality, ocr_image_to_entries, parse_tcglive_text
+from src.deck_io.importer import (
+    check_entries_legality,
+    ocr_image_to_entries,
+    parse_tcglive_text,
+    validate_deck_for_play,
+)
 from src.deck_io.storage import (
     list_positions,
     list_saved_decks,
@@ -29,6 +35,12 @@ app = FastAPI(title="PTCG Trainer Local UI")
 CACHE_DIR = ROOT / "data" / "tcgdex_cache"
 CACHE_DIR.mkdir(parents=True, exist_ok=True)
 app.mount("/cards-img", StaticFiles(directory=str(CACHE_DIR)), name="cards-img")
+
+
+def _safe_upload_name(filename: str | None) -> str:
+    base = Path(filename or "upload.png").name
+    cleaned = re.sub(r"[^A-Za-z0-9._-]+", "_", base).strip("._")
+    return cleaned[:80] or "upload.png"
 
 
 def _render_review_form(entries: list, heading: str, raw_text: str | None = None) -> str:
@@ -80,7 +92,7 @@ def _render_review_form(entries: list, heading: str, raw_text: str | None = None
           {table_rows}
         </table>
         <br/>
-        <button type="submit">Confirm &amp; Save Deck</button>
+        <button type="submit">Validate & Save Playable Deck</button>
       </form>
       <br/><a href="/">Back</a>
     </body></html>
@@ -114,19 +126,20 @@ def home() -> str:
 
     return f"""
     <html><body style="font-family:sans-serif;max-width:960px;margin:24px auto;">
-      <h2>PTCG Trainer — Stage 3 Local UI (Offline)</h2>
+      <h2>PTCG Trainer ? Local UI (Offline)</h2>
       <p><b>Saved positions:</b> {positions}</p>
-      <p><b>Confirmed decks:</b> {saved_decks}</p>
+      <p><b>Playable confirmed decks:</b> {saved_decks}</p>
       <h3>Cached Card Images (Sample)</h3>
       <div>{img_html}</div>
-      <h3>Prize-Map &amp; Threat Coach Snapshot</h3>
+      <h3>Prize-Map & Threat Coach Snapshot (Demo Data)</h3>
       <pre>{json.dumps({"prize_map": sample_pm, "threat_reliability": threats["reliability"], "threats": [t.__dict__ for t in threats["threats"]]}, indent=2)}</pre>
       <h3>Import TCG Live Decklist (Confirm Every Card)</h3>
       <form action="/import-deck" method="post">
-        <textarea name="deck_text" rows="8" cols="70" placeholder="4 Dreepy TWM 128&#10;3 Dragapult ex TWM 130"></textarea><br/>
-        <button type="submit">Parse &amp; Review Legality</button>
+        <textarea name="deck_text" rows="8" cols="70" placeholder="4 Dreepy TWM 128
+3 Dragapult ex TWM 130"></textarea><br/>
+        <button type="submit">Parse & Review Legality</button>
       </form>
-      <h3>Import Decklist Image (Offline OCR -&gt; Confirm Every Card)</h3>
+      <h3>Import Decklist Image (Offline OCR -> Confirm Every Card)</h3>
       <form action="/import-ocr" method="post" enctype="multipart/form-data">
         <input type="file" name="file" accept="image/*" required/>
         <button type="submit">Run Offline OCR</button>
@@ -151,13 +164,14 @@ def import_deck(deck_text: str = Form(...)) -> str:
 
 @app.post("/import-ocr", response_class=HTMLResponse)
 async def import_ocr(file: UploadFile = File(...)) -> str:
-    tmp_path = ROOT / "data" / "saved_games" / f"ocr_{file.filename}"
+    safe_file = _safe_upload_name(file.filename)
+    tmp_path = ROOT / "data" / "saved_games" / f"ocr_{safe_file}"
     tmp_path.parent.mkdir(parents=True, exist_ok=True)
     tmp_path.write_bytes(await file.read())
     entries, raw_text = ocr_image_to_entries(tmp_path)
     fmt_path = ROOT / "config" / "formats" / "standard_2026_27.json"
     checked = check_entries_legality(entries, fmt_path)
-    return _render_review_form(checked, "OCR Review — Confirm Every Card", raw_text=raw_text)
+    return _render_review_form(checked, "OCR Review ? Confirm Every Card", raw_text=raw_text)
 
 
 @app.post("/confirm-deck", response_class=HTMLResponse)
@@ -188,16 +202,34 @@ async def confirm_deck(request: Request) -> str:
         return (
             "<html><body style='font-family:sans-serif;max-width:720px;margin:24px auto;'>"
             "<h3>No cards checked</h3>"
-            "<p>Check at least one card before saving.</p>"
+            "<p>Check at least one card before validating.</p>"
             "<a href='/'>Back</a></body></html>"
+        )
+
+    ok, blocked, errors = validate_deck_for_play(confirmed_cards)
+    if not ok:
+        err_items = "".join(f"<li>{html.escape(err)}</li>" for err in errors)
+        blocked_rows = "".join(
+            f"<tr><td>{b['qty']}</td><td>{html.escape(b['name'])}</td>"
+            f"<td>{html.escape(b['set_code'])} {html.escape(b['number'])}</td>"
+            f"<td><b>{html.escape(b['reason'])}</b></td></tr>"
+            for b in blocked
+        )
+        return (
+            "<html><body style='font-family:sans-serif;max-width:860px;margin:24px auto;'>"
+            "<h3>Deck Blocked From Play (Unfinished / Unverified Cards)</h3>"
+            f"<ul>{err_items}</ul>"
+            "<table border='1' cellpadding='6' cellspacing='0'>"
+            "<tr><th>Qty</th><th>Card</th><th>Set/Num</th><th>Blocking Reason</th></tr>"
+            f"{blocked_rows}</table><br/><a href='/'>Back</a></body></html>"
         )
 
     path = save_confirmed_deck(deck_name, confirmed_cards)
     total = sum(c["qty"] for c in confirmed_cards)
     return (
         "<html><body style='font-family:sans-serif;max-width:720px;margin:24px auto;'>"
-        "<h3>Confirmed Deck Saved</h3>"
-        f"<p>Saved <b>{len(confirmed_cards)}</b> lines (<b>{total}</b> total cards) to:<br/>"
+        "<h3>Playable Deck Saved</h3>"
+        f"<p>Saved <b>{len(confirmed_cards)}</b> verified lines (<b>{total}</b> total cards) to:<br/>"
         f"<code>{html.escape(str(path))}</code></p>"
         "<a href='/'>Back</a></body></html>"
     )
@@ -206,5 +238,5 @@ async def confirm_deck(request: Request) -> str:
 @app.post("/save-position", response_class=HTMLResponse)
 def save_position(name: str = Form(...), your_prizes: int = Form(...), opp_prizes: int = Form(...)) -> str:
     path = save_board_position(name, {"your_prizes_left": your_prizes, "opp_prizes_left": opp_prizes})
-    save_game_replay(name, {"position_file": str(path), "note": "Stage 3 snapshot"})
-    return f"<p>Saved position to <code>{path}</code>. <a href='/'>Back</a></p>"
+    save_game_replay(name, {"position_file": str(path), "note": "Position snapshot"})
+    return f"<p>Saved position to <code>{html.escape(str(path))}</code>. <a href='/'>Back</a></p>"
