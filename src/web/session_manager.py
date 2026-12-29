@@ -87,6 +87,24 @@ PLAYABLE_DECKS: dict[str, dict[str, str]] = {
         "short": "Mega Rayquaza ex",
         "archetype": "Mega Rayquaza ex",
     },
+    "alakazam_dudunsparce": {
+        "key": "alakazam_dudunsparce",
+        "label": "Alakazam Dudunsparce (Powerful Hand)",
+        "short": "Alakazam Dudunsparce",
+        "archetype": "Alakazam Dudunsparce",
+    },
+    "talonflame_dusknoir": {
+        "key": "talonflame_dusknoir",
+        "label": "Talonflame Dusknoir (Ignition)",
+        "short": "Talonflame Dusknoir",
+        "archetype": "Talonflame Dusknoir",
+    },
+    "hide_n_sneak_dhelmise": {
+        "key": "hide_n_sneak_dhelmise",
+        "label": "Hide 'n' Sneak (Dhelmise)",
+        "short": "Dhelmise",
+        "archetype": "Hide 'n' Sneak (Dhelmise)",
+    },
 }
 
 

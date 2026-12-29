@@ -513,6 +513,175 @@ def _install_engine_hooks() -> None:
         if getattr(mod, "reduce_attack_action", None) is prev_reduce_atk_b3:
             setattr(mod, "reduce_attack_action", wrapped_reduce_attack_b3)
 
+    # Stage 4 Batch 5 hooks: Ignition Energy, Battle Cage / Hide 'n' Sneak / Mist Energy, Legacy Energy, ACE Nullifier, Counter Gain / Nighttime Mine
+    from src.cards.engine_cards.stage4_batch5 import (
+        apply_colorless_delta,
+        discard_ignition_energy_for_player,
+        get_net_colorless_cost_delta,
+        has_active_ace_nullifier,
+        is_ace_spec_card,
+        is_damage_counters_blocked,
+        sync_ignition_energy,
+    )
+
+    prev_check_zones_b5 = StateChecker._check_zone_sizes
+    prev_reduce_atk_b5 = ptcg_reducer.reduce_attack_action
+    prev_reduce_eff_b5 = ptcg_reducer.reduce_effect_action
+    prev_next_turn_b5 = ptcg_utils.next_turn
+    prev_player_actions_b5 = Player.get_actions
+    prev_evolve_b5 = ptcg_reducer.reduce_evolve_pokemon_action
+
+    def wrapped_check_zones_b5(self, state, player):
+        sync_ignition_energy(state)
+        return prev_check_zones_b5(self, state, player)
+
+    def wrapped_evolve_b5(action, state):
+        prev_evolve_b5(action, state)
+        sync_ignition_energy(state)
+
+    def wrapped_next_turn_b5(state):
+        player = ptcg_utils.current_player(state)
+        discard_ignition_energy_for_player(player, state)
+        prev_next_turn_b5(state)
+
+    def wrapped_reduce_eff_b5(action, state):
+        target = getattr(action, "target", None)
+        if target is not None and isinstance(target, PokemonCard):
+            src = getattr(action, "source", None)
+            from_ab = isinstance(src, PokemonCard) and getattr(src, "name", "") in (
+                "Munkidori",
+                "Dusclops",
+                "Dusknoir",
+            )
+            if is_damage_counters_blocked(target, state, from_ability=from_ab):
+                if getattr(action, "effect", None) is not None:
+                    action.effect.dc = 0
+                    action.effect.specialCondition = None
+                return
+        yield from prev_reduce_eff_b5(action, state)
+
+    def wrapped_reduce_atk_b5(action, state, *args, **kwargs):
+        player = ptcg_utils.current_player(state)
+        opp = ptcg_utils.opponent_player(state)
+        target = getattr(action, "target", None)
+        atk_name = getattr(getattr(action, "attack", None), "name", "")
+        if atk_name == "Destructive Drill" and target is not None:
+            # Destructive Drill ignores effects on opponent's Active Pokemon (e.g. Crustle immunity)
+            orig_imm = getattr(target, "immune_to_ex_damage", False)
+            target.immune_to_ex_damage = False
+        else:
+            orig_imm = None
+
+        # Legacy Energy: -1 Prize once per game if KO'd by opponent's attack damage
+        legacy_applied = False
+        orig_prize_b5 = None
+        target_was_active = target is not None and target in opp.active
+        if (
+            target_was_active
+            and not getattr(opp, "legacy_energy_used", False)
+            and int(getattr(getattr(action, "attack", None), "damage", 0)) > 0
+            and any(getattr(att, "reduces_legacy_prizes", 0) > 0 for att in getattr(target, "attachment", []))
+        ):
+            orig_prize_b5 = int(target.prize)
+            target.prize = max(0, orig_prize_b5 - 1)
+            legacy_applied = True
+
+        try:
+            yield from prev_reduce_atk_b5(action, state, *args, **kwargs)
+        finally:
+            if orig_imm is not None and target is not None:
+                target.immune_to_ex_damage = orig_imm
+            if orig_prize_b5 is not None and target is not None:
+                target.prize = orig_prize_b5
+                if legacy_applied and target not in opp.active and target not in opp.bench:
+                    opp.legacy_energy_used = True
+
+    def wrapped_player_actions_b5(self, state):
+        sync_ignition_energy(state)
+        actions = prev_player_actions_b5(self, state)
+        opp = state.player2 if self is state.player1 else state.player1
+
+        # Genesect (SFA 40) ACE Nullifier: block opponent ACE SPEC cards played from hand
+        if has_active_ace_nullifier(opp, state):
+            actions = [
+                a
+                for a in actions
+                if not (
+                    type(a).__name__ in ("UseItemAction", "UseToolAction", "PutStadiumAction", "AttachEnergyAction")
+                    and is_ace_spec_card(getattr(a, "source", None))
+                )
+            ]
+
+        # Counter Gain (-1 {C} when behind on prizes) & Nighttime Mine (+1 {C} on Tera Pokemon)
+        if self.active:
+            act_mon = self.active[0]
+            delta = get_net_colorless_cost_delta(act_mon, self, opp, state)
+            if delta > 0:
+                kept = []
+                for a in actions:
+                    if isinstance(a, AttackAction) and a.source is act_mon:
+                        base_c = (
+                            act_mon._effective_blood_moon_cost(state)
+                            if a.attack.name == "Blood Moon" and hasattr(act_mon, "_effective_blood_moon_cost")
+                            else list(a.attack.cost)
+                        )
+                        eff_c = apply_colorless_delta(base_c, delta)
+                        if not ptcg_utils.check_energy(eff_c, list(act_mon.energy)):
+                            continue
+                    kept.append(a)
+                actions = kept
+            elif delta < 0 and opp.active:
+                locked_turn = getattr(act_mon, "_all_attacks_locked_turn", None)
+                locked_name = getattr(act_mon, "_locked_attack_name", None)
+                locked_name_turn = getattr(act_mon, "_locked_attack_turn", None)
+                if locked_turn != state.turn_number:
+                    existing_atk_names = {
+                        a.attack.name for a in actions if isinstance(a, AttackAction) and a.source is act_mon
+                    }
+                    extra = []
+                    for atk in getattr(act_mon, "attacks", []):
+                        if atk.name in existing_atk_names:
+                            continue
+                        if locked_name == atk.name and locked_name_turn == state.turn_number:
+                            continue
+                        base_c = (
+                            act_mon._effective_blood_moon_cost(state)
+                            if atk.name == "Blood Moon" and hasattr(act_mon, "_effective_blood_moon_cost")
+                            else list(atk.cost)
+                        )
+                        eff_c = apply_colorless_delta(base_c, delta)
+                        if ptcg_utils.check_energy(eff_c, list(act_mon.energy)):
+                            for tgt in opp.active:
+                                extra.append(AttackAction(state.turn, act_mon, atk, tgt))
+                    if extra:
+                        if actions and type(actions[-1]).__name__ == "PassTurn":
+                            actions = actions[:-1] + extra + [actions[-1]]
+                        else:
+                            actions = actions + extra
+
+        return actions
+
+    StateChecker._check_zone_sizes = wrapped_check_zones_b5
+    ptcg_reducer.reduce_evolve_pokemon_action = wrapped_evolve_b5
+    ptcg_utils.next_turn = wrapped_next_turn_b5
+    ptcg_reducer.reduce_effect_action = wrapped_reduce_eff_b5
+    ptcg_reducer.reduce_attack_action = wrapped_reduce_atk_b5
+    Player.get_actions = wrapped_player_actions_b5
+
+    for mod_name, mod in list(sys.modules.items()):
+        if mod is None:
+            continue
+        if not (mod_name.startswith("ptcg.") or mod_name.startswith("src.cards.engine_cards.")):
+            continue
+        if getattr(mod, "reduce_attack_action", None) is prev_reduce_atk_b5:
+            setattr(mod, "reduce_attack_action", wrapped_reduce_atk_b5)
+        if getattr(mod, "reduce_effect_action", None) is prev_reduce_eff_b5:
+            setattr(mod, "reduce_effect_action", wrapped_reduce_eff_b5)
+        if getattr(mod, "next_turn", None) is prev_next_turn_b5:
+            setattr(mod, "next_turn", wrapped_next_turn_b5)
+        if getattr(mod, "reduce_evolve_pokemon_action", None) is prev_evolve_b5:
+            setattr(mod, "reduce_evolve_pokemon_action", wrapped_evolve_b5)
+
     _HOOKS_INSTALLED = True
 
 
@@ -658,6 +827,33 @@ def register_trainer_cards(force: bool = False) -> None:
         TWM039ChiYu,
         TWM077IronThornsEX,
         invalidate_stage2_cache,
+    )
+    from src.cards.engine_cards.stage4_batch5 import (
+        ASC197NighttimeMine,
+        BLK040Elgyem,
+        DRI168SacredAsh,
+        JTG120Dunsparce,
+        JTG121DudunsparceEX,
+        MEG054Abra,
+        MEG055Kadabra,
+        MEG056Alakazam,
+        PBL005Poltchageist,
+        PBL006Sinistcha,
+        PBL033Shuppet,
+        PBL034Banette,
+        PBL039Dhelmise,
+        PBL078Gwynn,
+        PFL085BattleCage,
+        SFA040Genesect,
+        SSP169CounterGain,
+        SSP175DuskBall,
+        SSP191EnrichingEnergy,
+        TEF147ExplorersGuidance,
+        TEF157PrimeCatcherFixed,
+        TWM080Abra,
+        TWM141BloodmoonUrsalunaEXFixed,
+        TWM167LegacyEnergy,
+        WHT086IgnitionEnergy,
     )
     from src.cards.engine_cards.stage4_nzoroark import (
         ASC155NsZekrom,
@@ -814,6 +1010,32 @@ def register_trainer_cards(force: bool = False) -> None:
         PFL086Blowtorch,
         DLR094LegendaryPyroductLeft,
         DLR095LegendaryPyroductRight,
+        # Stage 4 Batch 5: Alakazam Dudunsparce, Talonflame Dusknoir, Hide 'n' Sneak (Dhelmise)
+        MEG054Abra,
+        TWM080Abra,
+        MEG055Kadabra,
+        MEG056Alakazam,
+        JTG120Dunsparce,
+        BLK040Elgyem,
+        SFA040Genesect,
+        DRI168SacredAsh,
+        SSP169CounterGain,
+        ASC197NighttimeMine,
+        PFL085BattleCage,
+        SSP191EnrichingEnergy,
+        TWM141BloodmoonUrsalunaEXFixed,
+        SSP175DuskBall,
+        TEF157PrimeCatcherFixed,
+        WHT086IgnitionEnergy,
+        PBL005Poltchageist,
+        PBL006Sinistcha,
+        PBL039Dhelmise,
+        PBL033Shuppet,
+        PBL034Banette,
+        JTG121DudunsparceEX,
+        TEF147ExplorersGuidance,
+        PBL078Gwynn,
+        TWM167LegacyEnergy,
     ):
         _register_class(cls)
 

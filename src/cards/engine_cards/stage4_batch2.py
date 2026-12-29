@@ -300,9 +300,12 @@ def _execute_copied_attack(attacker: PokemonCard, source_mon: PokemonCard, attac
             )
             b_tgt = (yield from reduce_choose_card_actions(b_spec, state))[0]
             if b_tgt in opponent.bench:
-                b_tgt.hp -= 50
-                if b_tgt.hp <= 0:
-                    yield from _handle_knockout(b_tgt, player, opponent, state)
+                from src.cards.engine_cards.stage4_batch5 import is_damage_counters_blocked
+
+                if not is_damage_counters_blocked(b_tgt, state, from_ability=False):
+                    b_tgt.hp -= 50
+                    if b_tgt.hp <= 0:
+                        yield from _handle_knockout(b_tgt, player, opponent, state)
         yield from trigger_powerglass_if_equipped(attacker, player, state)
         ptcg_utils.next_turn(state)
         return
