@@ -718,3 +718,133 @@ button.coach-btn:hover:not(:disabled) { background: #166534; }
   line-height: 1.45;
   white-space: pre-wrap;
 }
+
+
+/* 8-Bench Area Zero support */
+.bench-grid.bench-8 {
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+}
+.bench-grid.bench-8 .card-art {
+  height: 78px;
+}
+.bench-grid.bench-8 .poke-name {
+  font-size: 10px;
+}
+
+/* Drag & Drop highlights */
+.hand-card.playable {
+  border-color: #22c55e;
+  box-shadow: 0 0 10px rgba(34, 197, 94, 0.25);
+  cursor: grab;
+}
+.hand-card.playable:active {
+  cursor: grabbing;
+}
+.hand-card.dragging {
+  opacity: 0.45;
+  transform: scale(0.95);
+}
+.drop-highlight {
+  outline: 2.5px solid #f97316 !important;
+  box-shadow: 0 0 18px rgba(249, 115, 22, 0.45) !important;
+  background: rgba(249, 115, 22, 0.12) !important;
+}
+.poke-card.has-action {
+  box-shadow: 0 0 14px rgba(34, 197, 94, 0.35);
+}
+
+/* Visual Card Picker Modal */
+.picker-modal-card {
+  width: min(980px, 95vw);
+  max-height: 88vh;
+  background: #0a0f1c;
+  border: 1.5px solid #38bdf8;
+  display: flex;
+  flex-direction: column;
+}
+.picker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 8px;
+  overflow-y: auto;
+  max-height: 58vh;
+  padding: 4px;
+}
+.picker-card {
+  background: #0f172a;
+  border: 2px solid #334155;
+  border-radius: 8px;
+  padding: 5px;
+  text-align: center;
+  cursor: pointer;
+  position: relative;
+  transition: transform 0.1s ease, border-color 0.1s ease;
+}
+.picker-card:hover:not(.disabled-card) {
+  transform: translateY(-2px);
+  border-color: #38bdf8;
+}
+.picker-card.selected {
+  border-color: #f97316;
+  background: rgba(249, 115, 22, 0.16);
+  box-shadow: 0 0 14px rgba(249, 115, 22, 0.4);
+}
+.picker-card.disabled-card {
+  opacity: 0.36;
+  cursor: default;
+  filter: grayscale(0.55);
+}
+.picker-card img {
+  width: 100%;
+  height: 140px;
+  object-fit: contain;
+  border-radius: 5px;
+}
+.picker-card-name {
+  font-size: 11px;
+  font-weight: 700;
+  margin-top: 4px;
+  line-height: 1.2;
+}
+.picker-card-zone {
+  font-size: 9.5px;
+  color: #94a3b8;
+}
+.picker-check-badge {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  background: #f97316;
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+.picker-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 10px;
+  margin-top: 10px;
+  border-top: 1px solid #334155;
+}
+
+/* Pokemon Click Action Menu */
+.poke-menu-card {
+  width: min(440px, 92vw);
+  background: #0a0f1c;
+  border: 1.5px solid #f97316;
+}
+.poke-menu-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.poke-menu-btn {
+  width: 100%;
+  text-align: left;
+  padding: 9px 12px;
+  font-size: 13px;
+  border-radius: 7px;
+}

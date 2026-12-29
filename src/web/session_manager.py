@@ -564,6 +564,227 @@ class WebMatchManager:
         self.event_log.append({"actor": "SYS", "text": f"Saved replay: {path.name}"})
         return {"filename": path.name, "path": str(path)}
 
+    def _build_card_picker_payload(self) -> dict[str, Any] | None:
+        """Build a visual card-image picker payload for ChooseCardAction prompts (with Prize Check for deck searches)."""
+        if self.session is None or self.session.done or self.session.acting_player != self.human_id:
+            return None
+        if not self.session.last_info.get("is_choosing_card", False):
+            return None
+        avail = self.session.available_actions
+        if not avail:
+            return None
+
+        prompt = self.session.last_info.get("prompt")
+        tips = str(getattr(prompt, "tips", "") or "")
+        tips_low = tips.lower()
+        if getattr(prompt, "hidden", False) or "prize" in tips_low:
+            return None
+
+        # Skip synthetic mode/attack/damage-counter choices (keep those as clean buttons)
+        first_chosen = next((getattr(a, "chosen", []) for a in avail if getattr(a, "chosen", [])), [])
+        if first_chosen and (
+            hasattr(first_chosen[0], "damage_counters")
+            or hasattr(first_chosen[0], "copied_attack")
+            or hasattr(first_chosen[0], "mode_key")
+        ):
+            return None
+
+        state = self.session.env.gamestate
+        human_player = state.player1 if self.human_id == PlayerId.PLAYER1 else state.player2
+        opp_player = state.player2 if self.human_id == PlayerId.PLAYER1 else state.player1
+
+        # Map each unique selectable card instance -> stable picker uid
+        card_uid_map: dict[int, str] = {}
+        selectable_cards: list[dict[str, Any]] = []
+        from_deck = False
+
+        def _zone_label(c: Any) -> str:
+            if c in human_player.left:
+                return "Deck"
+            if c in human_player.hand:
+                return "Hand"
+            if c in human_player.discard:
+                return "Discard"
+            if c in human_player.active:
+                return "Your Active"
+            if c in human_player.bench:
+                return f"Your Bench #{human_player.bench.index(c) + 1}"
+            if c in opp_player.active:
+                return "Opp Active"
+            if c in opp_player.bench:
+                return f"Opp Bench #{opp_player.bench.index(c) + 1}"
+            if c in opp_player.discard:
+                return "Opp Discard"
+            return ""
+
+        for act in avail:
+            for c in getattr(act, "chosen", []) or []:
+                oid = id(c)
+                if oid not in card_uid_map:
+                    uid = f"c{len(card_uid_map)}"
+                    card_uid_map[oid] = uid
+                    if c in human_player.left:
+                        from_deck = True
+                    sc = str(getattr(c, "set_name", "") or "")
+                    num = str(getattr(c, "number", "") or "")
+                    nm = str(getattr(c, "name", "Card") or "Card")
+                    selectable_cards.append(
+                        {
+                            "uid": uid,
+                            "name": nm,
+                            "set_name": sc,
+                            "number": num,
+                            "zone": _zone_label(c),
+                            "hp": int(getattr(c, "hp", 0) or 0) if hasattr(c, "hp") else None,
+                            "max_hp": int(getattr(c, "max_hp", getattr(c, "hp", 0)) or 0) if hasattr(c, "hp") else None,
+                            "image_url": resolve_card_image_url(nm, sc, num),
+                            "selectable": True,
+                        }
+                    )
+
+        if not selectable_cards:
+            return None
+
+        min_sel = min(len(getattr(a, "chosen", []) or []) for a in avail)
+        max_sel = max(len(getattr(a, "chosen", []) or []) for a in avail)
+
+        combo_to_action: dict[str, int] = {}
+        for idx, act in enumerate(avail):
+            uids = sorted(card_uid_map[id(c)] for c in (getattr(act, "chosen", []) or []) if id(c) in card_uid_map)
+            key = ",".join(uids)
+            if key not in combo_to_action:
+                combo_to_action[key] = idx
+
+        # If searching your own deck, include full deck list (sorted nicely) for Prize Checking!
+        full_deck: list[dict[str, Any]] = []
+        if from_deck:
+            def _deck_sort_key(c: Any) -> tuple[int, str]:
+                st = getattr(getattr(c, "superType", None), "name", "Z")
+                order = {"POKEMON": 0, "TRAINER": 1, "ENERGY": 2}.get(st, 3)
+                return (order, str(getattr(c, "name", "")))
+
+            for c in sorted(list(human_player.left), key=_deck_sort_key):
+                oid = id(c)
+                sc = str(getattr(c, "set_name", "") or "")
+                num = str(getattr(c, "number", "") or "")
+                nm = str(getattr(c, "name", "Card") or "Card")
+                full_deck.append(
+                    {
+                        "uid": card_uid_map.get(oid),
+                        "name": nm,
+                        "set_name": sc,
+                        "number": num,
+                        "zone": "Deck",
+                        "image_url": resolve_card_image_url(nm, sc, num),
+                        "selectable": oid in card_uid_map,
+                    }
+                )
+
+        return {
+            "tips": tips,
+            "min_select": min_sel,
+            "max_select": max_sel,
+            "from_deck": from_deck,
+            "cards": selectable_cards,
+            "full_deck": full_deck,
+            "combo_to_action": combo_to_action,
+            "zero_action_index": combo_to_action.get(""),
+        }
+
+    def _build_interactive_payload(self) -> dict[str, Any]:
+        """Map hand cards (for drag-and-drop) and board Pokemon (for click menus) to exact action indices."""
+        empty = {
+            "hand": {},
+            "active": {"attacks": [], "abilities": [], "retreat": None},
+            "bench": {},
+            "pass_turn": None,
+        }
+        if (
+            self.session is None
+            or self.session.done
+            or self.session.acting_player != self.human_id
+            or self.session.last_info.get("is_choosing_card", False)
+        ):
+            return empty
+
+        state = self.session.env.gamestate
+        human_player = state.player1 if self.human_id == PlayerId.PLAYER1 else state.player2
+        hand_id_to_idx = {id(c): i for i, c in enumerate(human_player.hand)}
+        active_id = id(human_player.active[0]) if human_player.active else None
+        bench_id_to_idx = {id(m): i for i, m in enumerate(human_player.bench)}
+
+        hand_map: dict[str, dict[str, Any]] = {}
+        active_info: dict[str, Any] = {"attacks": [], "abilities": [], "retreat": None}
+        bench_map: dict[str, dict[str, Any]] = {}
+        pass_idx: int | None = None
+
+        def _ensure_hand(h_idx: int) -> dict[str, Any]:
+            k = str(h_idx)
+            if k not in hand_map:
+                hand_map[k] = {
+                    "play_bench": None,
+                    "play_trainer": None,
+                    "play_stadium": None,
+                    "hand_abilities": [],
+                    "targets": [],
+                }
+            return hand_map[k]
+
+        def _ensure_bench(b_idx: int) -> dict[str, Any]:
+            k = str(b_idx)
+            if k not in bench_map:
+                bench_map[k] = {"abilities": []}
+            return bench_map[k]
+
+        for idx, act in enumerate(self.session.available_actions):
+            cls = type(act).__name__
+            src = getattr(act, "source", None)
+            tgt = getattr(act, "target", None)
+            label = self.session.describe_action(act)
+
+            if cls == "PassTurn":
+                pass_idx = idx
+            elif cls == "PlayPokemonAction" and id(src) in hand_id_to_idx:
+                _ensure_hand(hand_id_to_idx[id(src)])["play_bench"] = idx
+            elif cls in ("UseItemAction", "UseSupporterAction") and id(src) in hand_id_to_idx:
+                _ensure_hand(hand_id_to_idx[id(src)])["play_trainer"] = idx
+            elif cls == "PutStadiumAction" and id(src) in hand_id_to_idx:
+                _ensure_hand(hand_id_to_idx[id(src)])["play_stadium"] = idx
+            elif cls in ("EvolvePokemonAction", "AttachEnergyAction", "UseToolAction") and id(src) in hand_id_to_idx:
+                entry = _ensure_hand(hand_id_to_idx[id(src)])
+                kind = "evolve" if cls == "EvolvePokemonAction" else ("energy" if cls == "AttachEnergyAction" else "tool")
+                if id(tgt) == active_id:
+                    entry["targets"].append({"zone": "active", "slot": 0, "index": idx, "kind": kind, "label": label})
+                elif id(tgt) in bench_id_to_idx:
+                    entry["targets"].append({"zone": "bench", "slot": bench_id_to_idx[id(tgt)], "index": idx, "kind": kind, "label": label})
+            elif cls == "AttackAction" and id(src) == active_id:
+                atk = getattr(act, "attack", None)
+                active_info["attacks"].append(
+                    {
+                        "index": idx,
+                        "name": str(getattr(atk, "name", "Attack")),
+                        "damage": int(getattr(atk, "damage", 0) or 0),
+                        "label": label,
+                    }
+                )
+            elif cls == "RetreatAction":
+                active_info["retreat"] = idx
+            elif cls == "UseAbilityAction":
+                ab_name = str(getattr(getattr(act, "ability", None), "name", "Ability"))
+                if id(src) == active_id:
+                    active_info["abilities"].append({"index": idx, "name": ab_name, "label": label})
+                elif id(src) in bench_id_to_idx:
+                    _ensure_bench(bench_id_to_idx[id(src)])["abilities"].append({"index": idx, "name": ab_name, "label": label})
+                elif id(src) in hand_id_to_idx:
+                    _ensure_hand(hand_id_to_idx[id(src)])["hand_abilities"].append({"index": idx, "name": ab_name, "label": label})
+
+        return {
+            "hand": hand_map,
+            "active": active_info,
+            "bench": bench_map,
+            "pass_turn": pass_idx,
+        }
+
     def build_state_payload(self) -> dict[str, Any]:
         if self.session is None or self.match is None:
             return {"active": False, "meta": self.get_meta()}
@@ -653,6 +874,7 @@ class WebMatchManager:
             "self": {
                 "active": [_enrich_pokemon(m) for m in me.get("active", [])],
                 "bench": [_enrich_pokemon(m) for m in me.get("bench", [])],
+                "bench_size": int(getattr(self.session.env.gamestate.player1 if self.human_id == PlayerId.PLAYER1 else self.session.env.gamestate.player2, "benchSize", 5)),
                 "hand": [_enrich_card(c) for c in (me.get("hand") or [])],
                 "hand_count": me.get("hand_count", 0),
                 "deck_count": me.get("deck_count", 0),
@@ -663,6 +885,7 @@ class WebMatchManager:
             "opponent": {
                 "active": [_enrich_pokemon(m) for m in opp.get("active", [])],
                 "bench": [_enrich_pokemon(m) for m in opp.get("bench", [])],
+                "bench_size": int(getattr(self.session.env.gamestate.player2 if self.human_id == PlayerId.PLAYER1 else self.session.env.gamestate.player1, "benchSize", 5)),
                 "hand": None,
                 "hand_count": opp.get("hand_count", 0),
                 "deck_count": opp.get("deck_count", 0),
@@ -673,6 +896,8 @@ class WebMatchManager:
             "is_choosing_card": bool(self.session.last_info.get("is_choosing_card", False)),
             "prompt_tips": prompt_tips,
             "legal_actions": self._build_legal_actions_view(),
+            "card_picker": self._build_card_picker_payload(),
+            "interactive": self._build_interactive_payload(),
             "coach": coach_payload,
             "event_log": list(self.event_log),
             "meta": self.get_meta(),

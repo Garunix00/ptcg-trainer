@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PTCG Trainer - Local Playmat & Live Coach</title>
-  <link rel="stylesheet" href="/static/styles.css?v=7" />
+  <link rel="stylesheet" href="/static/styles.css?v=8" />
 </head>
 <body>
   <header class="topbar">
@@ -233,6 +233,40 @@
   </main>
 
 
+
+  <div id="cardPickerModal" class="modal-backdrop">
+    <div class="modal-card picker-modal-card">
+      <div class="panel-header">
+        <span id="pickerModalTitle">Select Cards</span>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <label id="pickerDeckToggleWrap" style="display:none;font-size:11.5px;text-transform:none;color:#cbd5e1;cursor:pointer;">
+            <input type="checkbox" id="chkShowFullDeck" /> Show Full Deck (Prize Check)
+          </label>
+          <input type="text" id="inpPickerFilter" placeholder="Filter by name..." style="background:#020617;color:#e2e8f0;border:1px solid #334155;border-radius:5px;padding:3px 8px;font-size:12px;width:150px;" />
+        </div>
+      </div>
+      <div id="pickerTips" class="prompt-banner" style="margin-bottom:8px;"></div>
+      <div id="pickerCardsGrid" class="picker-grid"></div>
+      <div class="picker-footer">
+        <span id="pickerSelectionCount" style="font-weight:700;color:#fde68a;">Selected: 0</span>
+        <div style="display:flex;gap:8px;">
+          <button id="btnPickerDecline" style="display:none;">Decline / Choose 0</button>
+          <button id="btnPickerConfirm" class="primary" disabled>Confirm Selection</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="pokeMenuModal" class="modal-backdrop">
+    <div class="modal-card poke-menu-card">
+      <div class="panel-header">
+        <span id="pokeMenuTitle">Pokemon Actions</span>
+        <button id="btnClosePokeMenu">Close</button>
+      </div>
+      <div id="pokeMenuBody" class="poke-menu-body"></div>
+    </div>
+  </div>
+
   <div id="cardInspectModal" class="modal-backdrop">
     <div class="modal-card inspect-modal-card">
       <div class="panel-header">
@@ -259,6 +293,6 @@
       if (el) { el.style.color = '#fca5a5'; el.textContent = 'JS Error: ' + e.message + ' @ line ' + e.lineno + ':' + e.colno; }
     });
   </script>
-  <script src="/static/app.js?v=7" onerror="var el=document.getElementById('uiMsg'); if(el){el.style.color='#fca5a5'; el.textContent='Failed to load /static/app.js';}"></script>
+  <script src="/static/app.js?v=8" onerror="var el=document.getElementById('uiMsg'); if(el){el.style.color='#fca5a5'; el.textContent='Failed to load /static/app.js';}"></script>
 </body>
 </html>

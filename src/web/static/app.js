@@ -2,6 +2,8 @@ let currentState = null;
 let lastPromptTs = Date.now();
 let busy = false;
 let inspectCardsRegistry = [];
+let pickerSelectedUids = [];
+let activeDragHandIdx = null;
 function registerInspectCard(obj) { inspectCardsRegistry.push(obj); return inspectCardsRegistry.length - 1; }
 
 function setUiMsg(msg, isError) {
@@ -76,9 +78,30 @@ function renderPokemonCard(mon, role, benchSlot) {
   }
   const statusRow = statusPills.length ? `<div class="status-row">${statusPills.join("")}</div>` : "";
   const inspectId = registerInspectCard({ kind: "pokemon", card: mon });
+  const isYours = role === "you-active" || role === "you-bench";
+  const slotIdx = role === "you-active" ? 0 : (benchSlot ? benchSlot - 1 : 0);
+  const zoneName = role === "you-active" ? "active" : "bench";
+  let hasActionCls = "";
+  if (isYours && currentState && currentState.interactive) {
+    if (role === "you-active") {
+      const ai = currentState.interactive.active || {};
+      if ((ai.attacks && ai.attacks.length) || (ai.abilities && ai.abilities.length) || ai.retreat !== null) {
+        hasActionCls = "has-action";
+      }
+    } else {
+      const bi = (currentState.interactive.bench || {})[String(slotIdx)];
+      if (bi && bi.abilities && bi.abilities.length) hasActionCls = "has-action";
+    }
+  }
+  const clickHandler = isYours
+    ? `onYourPokemonClick('${zoneName}', ${slotIdx}, ${inspectId})`
+    : `openCardInspector(${inspectId})`;
+  const dropAttrs = isYours
+    ? `data-drop-zone="${zoneName}" data-drop-slot="${slotIdx}" ondragover="onCardDragOver(event)" ondrop="onPokemonDrop(event, '${zoneName}', ${slotIdx})"`
+    : "";
 
   return `
-    <div class="poke-card ${roleClass} ${prizeClass}" onclick="openCardInspector(${inspectId})" title="Click to inspect ${escapeHtml(mon.name)}">
+    <div class="poke-card ${roleClass} ${prizeClass} ${hasActionCls}" ${dropAttrs} onclick="${clickHandler}" title="${isYours ? "Click for actions / inspect, or drop card here" : "Click to inspect " + escapeHtml(mon.name)}">
       ${slotTag}
       ${dmgBadge}
       ${imgHtml}
@@ -94,12 +117,12 @@ function renderPokemonCard(mon, role, benchSlot) {
   `;
 }
 
-function renderBench5(benchList) {
-  const cap = Math.max(5, benchList.length);
+function renderBench5(benchList, benchCap, isSelf) {
+  const cap = Math.max(5, Number(benchCap || 5), benchList.length);
   const slots = [];
   for (let i = 0; i < cap; i++) {
     if (i < benchList.length) {
-      slots.push(renderPokemonCard(benchList[i], "bench", i + 1));
+      slots.push(renderPokemonCard(benchList[i], isSelf ? "you-bench" : "opp-bench", i + 1));
     } else {
       slots.push(`<div class="empty-slot">Bench #${i + 1}</div>`);
     }
@@ -140,13 +163,33 @@ function renderDeckDiscard(deckCount, discardList, modalTitle, sideKey) {
   `;
 }
 
-function renderHandCard(card) {
+function renderHandCard(card, handIdx) {
   const imgHtml = card.image_url
-    ? `<img src="${escapeHtml(card.image_url)}" alt="${escapeHtml(card.name)}" />`
+    ? `<img src="${escapeHtml(card.image_url)}" alt="${escapeHtml(card.name)}" draggable="false" />`
     : "";
   const inspectId = registerInspectCard({ kind: "card", card: card });
+  const isHand = typeof handIdx === "number";
+  const hInfo = isHand && currentState && currentState.interactive && currentState.interactive.hand
+    ? currentState.interactive.hand[String(handIdx)]
+    : null;
+  const playable = Boolean(
+    hInfo && (
+      hInfo.play_bench !== null ||
+      hInfo.play_trainer !== null ||
+      hInfo.play_stadium !== null ||
+      (hInfo.hand_abilities && hInfo.hand_abilities.length > 0) ||
+      (hInfo.targets && hInfo.targets.length > 0)
+    )
+  );
+  const dragAttrs = playable
+    ? `draggable="true" ondragstart="onHandDragStart(event, ${handIdx})" ondragend="onHandDragEnd(event)"`
+    : "";
+  const playCls = playable ? "playable" : "";
+  const tip = playable
+    ? `Drag ${escapeHtml(card.name)} onto the board to play, or click to inspect`
+    : `Click to inspect ${escapeHtml(card.name)}`;
   return `
-    <div class="hand-card" onclick="openCardInspector(${inspectId})" title="Click to inspect ${escapeHtml(card.name)}">
+    <div class="hand-card ${playCls}" ${dragAttrs} onclick="openCardInspector(${inspectId})" title="${tip}">
       ${imgHtml}
       <div><b>${escapeHtml(card.name)}</b></div>
     </div>
@@ -318,7 +361,27 @@ function renderState(st) {
   }
 
   if (!st.active) {
-    renderEmptyBoard();
+    const chkDeck = document.getElementById("chkShowFullDeck");
+  if (chkDeck) chkDeck.addEventListener("change", renderVisualPickerGrid);
+  const inpFilt = document.getElementById("inpPickerFilter");
+  if (inpFilt) inpFilt.addEventListener("input", renderVisualPickerGrid);
+  const btnConf = document.getElementById("btnPickerConfirm");
+  if (btnConf) btnConf.addEventListener("click", confirmVisualPicker);
+  const btnDec = document.getElementById("btnPickerDecline");
+  if (btnDec) btnDec.addEventListener("click", declineVisualPicker);
+  const btnClosePm = document.getElementById("btnClosePokeMenu");
+  if (btnClosePm) btnClosePm.addEventListener("click", closePokeMenu);
+  const pmEl = document.getElementById("pokeMenuModal");
+  if (pmEl) pmEl.addEventListener("click", (e) => { if (e.target === pmEl) closePokeMenu(); });
+
+  const ybEl = document.getElementById("yourBench");
+  if (ybEl) { ybEl.addEventListener("dragover", onCardDragOver); ybEl.addEventListener("drop", onBenchDrop); }
+  const tzEl = document.getElementById("trainerZone");
+  if (tzEl) { tzEl.addEventListener("dragover", onCardDragOver); tzEl.addEventListener("drop", onTrainerZoneDrop); }
+  const stEl = document.getElementById("stadiumSlot");
+  if (stEl) { stEl.addEventListener("dragover", onCardDragOver); stEl.addEventListener("drop", onStadiumDrop); }
+
+  renderEmptyBoard();
     return;
   }
 
@@ -355,8 +418,11 @@ function renderState(st) {
   document.getElementById("oppTitle").innerHTML = `Opponent: <b>${escapeHtml(st.match_score.deck2_name)}</b>`;
   document.getElementById("oppHandBadge").innerHTML = `Hand: <b>${st.opponent.hand_count}</b>`;
   document.getElementById("oppPrizesZone").innerHTML = renderPrizeStack(st.opponent.prize_count, true);
-  document.getElementById("oppBenchCount").textContent = st.opponent.bench.length + " / 5";
-  document.getElementById("oppBench").innerHTML = renderBench5(st.opponent.bench);
+  const oppCap = st.opponent.bench_size || 5;
+  document.getElementById("oppBenchCount").textContent = st.opponent.bench.length + " / " + oppCap;
+  const oppBenchEl = document.getElementById("oppBench");
+  oppBenchEl.className = "bench-grid" + (oppCap > 5 ? " bench-8" : "");
+  oppBenchEl.innerHTML = renderBench5(st.opponent.bench, oppCap, false);
   document.getElementById("oppPilesZone").innerHTML = renderDeckDiscard(
     st.opponent.deck_count,
     st.opponent.discard,
@@ -415,8 +481,11 @@ function renderState(st) {
   document.getElementById("yourTitle").innerHTML = `You: <b>${escapeHtml(st.match_score.deck1_name)}</b>`;
   document.getElementById("yourHandSummary").innerHTML = `Hand: <b>${st.self.hand_count}</b>`;
   document.getElementById("yourPrizesZone").innerHTML = renderPrizeStack(st.self.prize_count, false);
-  document.getElementById("yourBenchCount").textContent = st.self.bench.length + " / 5";
-  document.getElementById("yourBench").innerHTML = renderBench5(st.self.bench);
+  const yourCap = st.self.bench_size || 5;
+  document.getElementById("yourBenchCount").textContent = st.self.bench.length + " / " + yourCap;
+  const yourBenchEl = document.getElementById("yourBench");
+  yourBenchEl.className = "bench-grid" + (yourCap > 5 ? " bench-8" : "");
+  yourBenchEl.innerHTML = renderBench5(st.self.bench, yourCap, true);
   document.getElementById("yourPilesZone").innerHTML = renderDeckDiscard(
     st.self.deck_count,
     st.self.discard,
@@ -426,7 +495,7 @@ function renderState(st) {
 
   // Hand
   document.getElementById("handCountLabel").textContent = st.self.hand_count + " card(s)";
-  document.getElementById("yourHand").innerHTML = st.self.hand.map(renderHandCard).join("");
+  document.getElementById("yourHand").innerHTML = st.self.hand.map((c, i) => renderHandCard(c, i)).join("");
 
   // Prompt & Legal Actions
   const pb = document.getElementById("promptBanner");
@@ -464,6 +533,11 @@ function renderState(st) {
     .map((e) => `<div class="log-line log-${escapeHtml(e.actor)}">[${escapeHtml(e.actor)}] ${escapeHtml(e.text)}</div>`)
     .join("");
   logEl.scrollTop = logEl.scrollHeight;
+  if (st.card_picker && !st.done) {
+    openVisualPicker(st.card_picker);
+  } else {
+    closeVisualPicker();
+  }
 }
 
 function renderCoach(st) {
@@ -689,4 +763,255 @@ if (document.readyState === "loading") {
   document.addEventListener("DOMContentLoaded", initApp);
 } else {
   initApp();
+}
+
+
+// ===== VISUAL CARD PICKER (DECK / HAND / BENCH / PRIZE CHECK) =====
+function closeVisualPicker() {
+  const m = document.getElementById("cardPickerModal");
+  if (m) m.classList.remove("open");
+  pickerSelectedUids = [];
+}
+
+function openVisualPicker(picker) {
+  pickerSelectedUids = [];
+  const modal = document.getElementById("cardPickerModal");
+  if (!modal) return;
+  document.getElementById("pickerModalTitle").textContent =
+    picker.from_deck ? "Search Your Deck (Visual Picker & Prize Check)" : "Select Card(s)";
+  document.getElementById("pickerTips").textContent = picker.tips || "Choose card(s) to continue.";
+  const toggleWrap = document.getElementById("pickerDeckToggleWrap");
+  const chk = document.getElementById("chkShowFullDeck");
+  if (toggleWrap && chk) {
+    toggleWrap.style.display = picker.from_deck ? "inline-flex" : "none";
+    chk.checked = false;
+  }
+  const filt = document.getElementById("inpPickerFilter");
+  if (filt) filt.value = "";
+  const decBtn = document.getElementById("btnPickerDecline");
+  if (decBtn) {
+    decBtn.style.display = picker.min_select === 0 && picker.zero_action_index !== null && picker.zero_action_index !== undefined
+      ? "inline-block"
+      : "none";
+  }
+  renderVisualPickerGrid();
+  modal.classList.add("open");
+}
+
+function renderVisualPickerGrid() {
+  const picker = currentState && currentState.card_picker;
+  if (!picker) return;
+  const showFull = Boolean(document.getElementById("chkShowFullDeck") && document.getElementById("chkShowFullDeck").checked);
+  const q = (document.getElementById("inpPickerFilter") ? document.getElementById("inpPickerFilter").value : "").trim().toLowerCase();
+  const list = (picker.from_deck && showFull && picker.full_deck && picker.full_deck.length)
+    ? picker.full_deck
+    : picker.cards;
+
+  const grid = document.getElementById("pickerCardsGrid");
+  const filtered = q ? list.filter((c) => c.name.toLowerCase().includes(q)) : list;
+
+  grid.innerHTML = filtered.map((c) => {
+    const isSel = c.uid && pickerSelectedUids.includes(c.uid);
+    const disCls = c.selectable ? "" : "disabled-card";
+    const selCls = isSel ? "selected" : "";
+    const badge = isSel ? `<span class="picker-check-badge">\u2713</span>` : "";
+    const imgHtml = c.image_url
+      ? `<img src="${escapeHtml(c.image_url)}" alt="${escapeHtml(c.name)}" />`
+      : `<div style="height:140px;display:flex;align-items:center;justify-content:center;color:#64748b;font-size:11px;">${escapeHtml(c.name)}</div>`;
+    const clickAttr = c.selectable && c.uid ? `onclick="togglePickerCard('${c.uid}')"` : "";
+    return `
+      <div class="picker-card ${disCls} ${selCls}" ${clickAttr}>
+        ${badge}
+        ${imgHtml}
+        <div class="picker-card-name">${escapeHtml(c.name)}</div>
+        <div class="picker-card-zone">${escapeHtml(c.zone || "")}${c.hp ? " \u00b7 " + c.hp + " HP" : ""}</div>
+      </div>
+    `;
+  }).join("");
+
+  const key = pickerSelectedUids.slice().sort().join(",");
+  const matchedIdx = picker.combo_to_action ? picker.combo_to_action[key] : undefined;
+  const rangeTxt = picker.min_select === picker.max_select
+    ? `${pickerSelectedUids.length} / ${picker.max_select}`
+    : `${pickerSelectedUids.length} (${picker.min_select}?${picker.max_select})`;
+  document.getElementById("pickerSelectionCount").textContent = "Selected: " + rangeTxt;
+  const confirmBtn = document.getElementById("btnPickerConfirm");
+  confirmBtn.disabled = matchedIdx === undefined;
+}
+
+function togglePickerCard(uid) {
+  const picker = currentState && currentState.card_picker;
+  if (!picker) return;
+  const idx = pickerSelectedUids.indexOf(uid);
+  if (idx >= 0) {
+    pickerSelectedUids.splice(idx, 1);
+  } else {
+    if (picker.max_select === 1) {
+      pickerSelectedUids = [uid];
+    } else if (pickerSelectedUids.length < picker.max_select) {
+      pickerSelectedUids.push(uid);
+    }
+  }
+  renderVisualPickerGrid();
+}
+
+function confirmVisualPicker() {
+  const picker = currentState && currentState.card_picker;
+  if (!picker) return;
+  const key = pickerSelectedUids.slice().sort().join(",");
+  const actIdx = picker.combo_to_action ? picker.combo_to_action[key] : undefined;
+  if (actIdx === undefined) return;
+  closeVisualPicker();
+  sendAction(actIdx);
+}
+
+function declineVisualPicker() {
+  const picker = currentState && currentState.card_picker;
+  if (!picker || picker.zero_action_index === undefined || picker.zero_action_index === null) return;
+  closeVisualPicker();
+  sendAction(picker.zero_action_index);
+}
+
+// ===== DRAG & DROP FROM HAND =====
+function clearDropHighlights() {
+  document.querySelectorAll(".drop-highlight").forEach((el) => el.classList.remove("drop-highlight"));
+}
+
+function onHandDragStart(ev, handIdx) {
+  activeDragHandIdx = handIdx;
+  if (ev.dataTransfer) {
+    ev.dataTransfer.setData("text/plain", String(handIdx));
+    ev.dataTransfer.effectAllowed = "move";
+  }
+  if (ev.currentTarget) ev.currentTarget.classList.add("dragging");
+
+  const hInfo = currentState && currentState.interactive && currentState.interactive.hand
+    ? currentState.interactive.hand[String(handIdx)]
+    : null;
+  if (!hInfo) return;
+  if (hInfo.play_bench !== null || (hInfo.hand_abilities && hInfo.hand_abilities.length)) {
+    const rack = document.getElementById("yourBench");
+    if (rack) rack.classList.add("drop-highlight");
+  }
+  if (hInfo.play_trainer !== null) {
+    const tz = document.getElementById("trainerZone");
+    if (tz) tz.classList.add("drop-highlight");
+  }
+  if (hInfo.play_stadium !== null) {
+    const st = document.getElementById("stadiumSlot");
+    if (st) st.classList.add("drop-highlight");
+  }
+  (hInfo.targets || []).forEach((t) => {
+    const sel = `[data-drop-zone="${t.zone}"][data-drop-slot="${t.slot}"]`;
+    const el = document.querySelector(sel);
+    if (el) el.classList.add("drop-highlight");
+  });
+}
+
+function onHandDragEnd(ev) {
+  if (ev.currentTarget) ev.currentTarget.classList.remove("dragging");
+  activeDragHandIdx = null;
+  clearDropHighlights();
+}
+
+function onCardDragOver(ev) {
+  ev.preventDefault();
+}
+
+function onPokemonDrop(ev, zone, slot) {
+  ev.preventDefault();
+  ev.stopPropagation();
+  const hIdx = activeDragHandIdx;
+  clearDropHighlights();
+  if (hIdx === null || !currentState || !currentState.interactive) return;
+  const hInfo = currentState.interactive.hand[String(hIdx)];
+  if (!hInfo) return;
+  const match = (hInfo.targets || []).find((t) => t.zone === zone && t.slot === slot);
+  if (match) {
+    sendAction(match.index);
+  } else if (zone === "bench" && hInfo.play_bench !== null) {
+    sendAction(hInfo.play_bench);
+  }
+}
+
+function onBenchDrop(ev) {
+  ev.preventDefault();
+  const hIdx = activeDragHandIdx;
+  clearDropHighlights();
+  if (hIdx === null || !currentState || !currentState.interactive) return;
+  const hInfo = currentState.interactive.hand[String(hIdx)];
+  if (!hInfo) return;
+  if (hInfo.play_bench !== null) {
+    sendAction(hInfo.play_bench);
+  } else if (hInfo.hand_abilities && hInfo.hand_abilities.length) {
+    sendAction(hInfo.hand_abilities[0].index);
+  }
+}
+
+function onTrainerZoneDrop(ev) {
+  ev.preventDefault();
+  const hIdx = activeDragHandIdx;
+  clearDropHighlights();
+  if (hIdx === null || !currentState || !currentState.interactive) return;
+  const hInfo = currentState.interactive.hand[String(hIdx)];
+  if (hInfo && hInfo.play_trainer !== null) {
+    sendAction(hInfo.play_trainer);
+  }
+}
+
+function onStadiumDrop(ev) {
+  ev.preventDefault();
+  const hIdx = activeDragHandIdx;
+  clearDropHighlights();
+  if (hIdx === null || !currentState || !currentState.interactive) return;
+  const hInfo = currentState.interactive.hand[String(hIdx)];
+  if (hInfo && hInfo.play_stadium !== null) {
+    sendAction(hInfo.play_stadium);
+  }
+}
+
+// ===== CLICK ON YOUR POKEMON -> ACTION MENU (ATTACKS / ABILITIES / RETREAT / INSPECT) =====
+function closePokeMenu() {
+  const m = document.getElementById("pokeMenuModal");
+  if (m) m.classList.remove("open");
+}
+
+function onYourPokemonClick(zone, slot, inspectId) {
+  const inter = currentState && currentState.interactive;
+  if (!inter || (currentState && currentState.is_choosing_card)) {
+    openCardInspector(inspectId);
+    return;
+  }
+  const btns = [];
+  if (zone === "active") {
+    const ai = inter.active || {};
+    (ai.attacks || []).forEach((a) => {
+      btns.push(`<button class="poke-menu-btn act-btn cat-attack" onclick="closePokeMenu(); sendAction(${a.index});">Attack: ${escapeHtml(a.label)}</button>`);
+    });
+    (ai.abilities || []).forEach((ab) => {
+      btns.push(`<button class="poke-menu-btn act-btn cat-ability" onclick="closePokeMenu(); sendAction(${ab.index});">Ability: ${escapeHtml(ab.name)}</button>`);
+    });
+    if (ai.retreat !== null && ai.retreat !== undefined) {
+      btns.push(`<button class="poke-menu-btn act-btn cat-pass" onclick="closePokeMenu(); sendAction(${ai.retreat});">Retreat Active Pokemon</button>`);
+    }
+  } else {
+    const bi = (inter.bench || {})[String(slot)];
+    if (bi && bi.abilities) {
+      bi.abilities.forEach((ab) => {
+        btns.push(`<button class="poke-menu-btn act-btn cat-ability" onclick="closePokeMenu(); sendAction(${ab.index});">Ability: ${escapeHtml(ab.name)}</button>`);
+      });
+    }
+  }
+
+  // If this Pokemon has no direct actions right now, jump straight to Card Inspector!
+  if (!btns.length) {
+    openCardInspector(inspectId);
+    return;
+  }
+
+  btns.push(`<button class="poke-menu-btn" onclick="closePokeMenu(); openCardInspector(${inspectId});">Inspect Card (Zoom)</button>`);
+  const entry = inspectCardsRegistry[inspectId];
+  document.getElementById("pokeMenuTitle").textContent = entry && entry.card ? entry.card.name : "Pokemon Actions";
+  document.getElementById("pokeMenuBody").innerHTML = btns.join("");
+  document.getElementById("pokeMenuModal").classList.add("open");
 }
