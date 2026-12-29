@@ -39,6 +39,18 @@ PLAYABLE_DECKS: dict[str, dict[str, str]] = {
         "short": "N's Zoroark ex",
         "archetype": "N's Zoroark ex",
     },
+    "basic_box": {
+        "key": "basic_box",
+        "label": "Basic Box (Mega Kangaskhan ex)",
+        "short": "Basic Box",
+        "archetype": "Basic Box (Mega Kangaskhan ex)",
+    },
+    "slowking": {
+        "key": "slowking",
+        "label": "Slowking (Seek Inspiration)",
+        "short": "Slowking",
+        "archetype": "Slowking",
+    },
 }
 
 

@@ -1,0 +1,362 @@
+{
+  "basic_box": {
+    "archetype": "Basic Box (Mega Kangaskhan ex)",
+    "reference": "Stage 4 Batch 2 - Standard H-I-J",
+    "cards": [
+      [
+        "4",
+        "Mega Kangaskhan ex",
+        "MEG",
+        "104"
+      ],
+      [
+        "3",
+        "Meowth ex",
+        "POR",
+        "62"
+      ],
+      [
+        "2",
+        "Lillie's Clefairy ex",
+        "JTG",
+        "56"
+      ],
+      [
+        "2",
+        "Latias ex",
+        "SSP",
+        "76"
+      ],
+      [
+        "2",
+        "Teal Mask Ogerpon ex",
+        "TWM",
+        "25"
+      ],
+      [
+        "1",
+        "Iron Leaves ex",
+        "TEF",
+        "25"
+      ],
+      [
+        "1",
+        "Passimian",
+        "SSP",
+        "111"
+      ],
+      [
+        "1",
+        "Chien-Pao",
+        "SSP",
+        "56"
+      ],
+      [
+        "1",
+        "Wellspring Mask Ogerpon ex",
+        "TWM",
+        "64"
+      ],
+      [
+        "1",
+        "Raging Bolt ex",
+        "TEF",
+        "123"
+      ],
+      [
+        "1",
+        "Fezandipiti ex",
+        "ASC",
+        "142"
+      ],
+      [
+        "1",
+        "Talonflame ex",
+        "DLR",
+        "88"
+      ],
+      [
+        "4",
+        "Crispin",
+        "SCR",
+        "133"
+      ],
+      [
+        "2",
+        "Cyrano",
+        "SSP",
+        "170"
+      ],
+      [
+        "2",
+        "Boss's Orders",
+        "MEG",
+        "114"
+      ],
+      [
+        "1",
+        "Ciphermaniac's Codebreaking",
+        "TEF",
+        "145"
+      ],
+      [
+        "1",
+        "Judge",
+        "POR",
+        "76"
+      ],
+      [
+        "4",
+        "Ultra Ball",
+        "MEG",
+        "131"
+      ],
+      [
+        "4",
+        "Energy Switch",
+        "MEG",
+        "115"
+      ],
+      [
+        "2",
+        "Night Stretcher",
+        "ASC",
+        "196"
+      ],
+      [
+        "1",
+        "Glass Trumpet",
+        "SCR",
+        "135"
+      ],
+      [
+        "1",
+        "Unfair Stamp",
+        "TWM",
+        "165"
+      ],
+      [
+        "1",
+        "Lillie's Pearl",
+        "JTG",
+        "151"
+      ],
+      [
+        "3",
+        "Area Zero Underdepths",
+        "SCR",
+        "131"
+      ],
+      [
+        "6",
+        "Basic Grass Energy",
+        "MEE",
+        "9"
+      ],
+      [
+        "3",
+        "Basic Psychic Energy",
+        "MEE",
+        "13"
+      ],
+      [
+        "2",
+        "Basic Fighting Energy",
+        "MEE",
+        "14"
+      ],
+      [
+        "2",
+        "Basic Lightning Energy",
+        "MEE",
+        "12"
+      ],
+      [
+        "1",
+        "Basic Water Energy",
+        "MEE",
+        "11"
+      ]
+    ]
+  },
+  "slowking": {
+    "archetype": "Slowking",
+    "reference": "Stage 4 Batch 2 - Standard H-I-J",
+    "cards": [
+      [
+        "3",
+        "Slowpoke",
+        "SCR",
+        "57"
+      ],
+      [
+        "3",
+        "Slowking",
+        "SCR",
+        "58"
+      ],
+      [
+        "3",
+        "Mega Kangaskhan ex",
+        "MEG",
+        "104"
+      ],
+      [
+        "2",
+        "Latias ex",
+        "SSP",
+        "76"
+      ],
+      [
+        "2",
+        "Kyurem",
+        "SFA",
+        "47"
+      ],
+      [
+        "1",
+        "Metagross",
+        "CRI",
+        "61"
+      ],
+      [
+        "1",
+        "Annihilape",
+        "PBL",
+        "41"
+      ],
+      [
+        "1",
+        "Drapion",
+        "POR",
+        "52"
+      ],
+      [
+        "1",
+        "Munkidori",
+        "TWM",
+        "95"
+      ],
+      [
+        "1",
+        "Lillie's Clefairy ex",
+        "JTG",
+        "56"
+      ],
+      [
+        "1",
+        "Meowth ex",
+        "POR",
+        "62"
+      ],
+      [
+        "1",
+        "Zeraora",
+        "DRI",
+        "78"
+      ],
+      [
+        "1",
+        "Mew ex",
+        "30C",
+        "66"
+      ],
+      [
+        "1",
+        "Fezandipiti ex",
+        "ASC",
+        "142"
+      ],
+      [
+        "4",
+        "Lillie's Determination",
+        "MEG",
+        "119"
+      ],
+      [
+        "3",
+        "Ciphermaniac's Codebreaking",
+        "TEF",
+        "145"
+      ],
+      [
+        "1",
+        "Crispin",
+        "SCR",
+        "133"
+      ],
+      [
+        "4",
+        "Ultra Ball",
+        "MEG",
+        "131"
+      ],
+      [
+        "3",
+        "Poké Pad",
+        "POR",
+        "81"
+      ],
+      [
+        "3",
+        "Night Stretcher",
+        "ASC",
+        "196"
+      ],
+      [
+        "3",
+        "Wondrous Patch",
+        "PFL",
+        "94"
+      ],
+      [
+        "1",
+        "Switch",
+        "MEG",
+        "130"
+      ],
+      [
+        "1",
+        "Secret Box",
+        "TWM",
+        "163"
+      ],
+      [
+        "1",
+        "Powerglass",
+        "SFA",
+        "63"
+      ],
+      [
+        "4",
+        "Academy at Night",
+        "SFA",
+        "54"
+      ],
+      [
+        "4",
+        "Telepathic Psychic Energy",
+        "POR",
+        "88"
+      ],
+      [
+        "3",
+        "Basic Psychic Energy",
+        "MEE",
+        "13"
+      ],
+      [
+        "2",
+        "Basic Darkness Energy",
+        "MEE",
+        "15"
+      ],
+      [
+        "1",
+        "Boomerang Energy",
+        "TWM",
+        "166"
+      ]
+    ]
+  }
+}

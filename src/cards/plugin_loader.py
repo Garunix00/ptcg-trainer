@@ -38,6 +38,8 @@ def _clear_active_only_effects(pokemon: object) -> None:
         pokemon._locked_attack_name = None
     if hasattr(pokemon, "_locked_attack_turn"):
         pokemon._locked_attack_turn = None
+    if hasattr(pokemon, "_all_attacks_locked_turn"):
+        pokemon._all_attacks_locked_turn = None
 
 
 def _install_engine_hooks() -> None:
@@ -222,6 +224,137 @@ def _install_engine_hooks() -> None:
             if getattr(mod, attr, None) is orig_fn:
                 setattr(mod, attr, wrapped_fn)
 
+    # Stage 4 Batch 2 hooks: Area Zero 8-bench, Fairy Zone, Lillie's Pearl, Powerglass, Stadium/Hand abilities
+    from ptcg.utils.checker import StateChecker
+    from src.cards.engine_cards.stage4_batch2 import (
+        enforce_bench_limit_for_player,
+        sync_area_zero_bench_sizes,
+        trigger_powerglass_if_equipped,
+    )
+
+    orig_check_zone_sizes = StateChecker._check_zone_sizes
+    orig_reduce_attack_action = ptcg_reducer.reduce_attack_action
+    orig_handle_knockout = ptcg_reducer._handle_knockout
+
+    def wrapped_check_zone_sizes(self, state, player):
+        sync_area_zero_bench_sizes(state)
+        for zone_config in self.POKEMON_ZONES + self.CARD_ZONES:
+            zone = getattr(player, zone_config.attr_name)
+            size = len(zone)
+            max_sz = (
+                int(getattr(player, "benchSize", 5))
+                if zone_config.attr_name == "bench"
+                else zone_config.max_size
+            )
+            if zone_config.exact_size is not None and size != zone_config.exact_size:
+                self._add_error(
+                    state,
+                    f"[{player.id}] {zone_config.attr_name} size={size}, expected exact={zone_config.exact_size}",
+                )
+            elif max_sz is not None and size > max_sz:
+                self._add_error(
+                    state,
+                    f"[{player.id}] {zone_config.attr_name} size={size}, max allowed={max_sz}",
+                )
+
+    def wrapped_reduce_attack_action(action, state, *args, **kwargs):
+        player = ptcg_utils.current_player(state)
+        opponent = ptcg_utils.opponent_player(state)
+        target = getattr(action, "target", None)
+        attacker = getattr(action, "source", None)
+        auto_end = kwargs.get("auto_end_turn", True)
+
+        # Fairy Zone (Lillie's Clefairy ex): opponent's Dragon Pokemon gain Psychic weakness
+        orig_weakness = None
+        fairy_zone_on = any(
+            getattr(m, "enables_fairy_zone", False)
+            for m in list(player.active) + list(player.bench)
+        )
+        if fairy_zone_on and target is not None and getattr(target, "cardType", None) == CardType.DRAGON:
+            orig_weakness = list(target.weakness)
+            target.weakness = [CardType.PSYCHIC]
+
+        # Lillie's Pearl: 1 fewer prize on KO by opponent attack damage
+        orig_prize = None
+        if (
+            target is not None
+            and str(getattr(target, "name", "")).startswith("Lillie's ")
+            and not ptcg_utils.is_tools_suppressed(state)
+            and any(getattr(att, "reduces_lillies_prizes", 0) > 0 for att in getattr(target, "attachment", []))
+        ):
+            orig_prize = int(target.prize)
+            target.prize = max(0, orig_prize - 1)
+
+        try:
+            if auto_end and attacker is not None and any(
+                getattr(att, "recharges_basic_energy", False) for att in getattr(attacker, "attachment", [])
+            ):
+                new_kw = dict(kwargs)
+                new_kw["auto_end_turn"] = False
+                yield from orig_reduce_attack_action(action, state, *args, **new_kw)
+                yield from trigger_powerglass_if_equipped(attacker, player, state)
+                ptcg_utils.next_turn(state)
+            else:
+                yield from orig_reduce_attack_action(action, state, *args, **kwargs)
+        finally:
+            if orig_weakness is not None and target is not None:
+                target.weakness = orig_weakness
+            if orig_prize is not None and target is not None:
+                target.prize = orig_prize
+
+    def wrapped_handle_knockout(target, attacker, opponent, state):
+        yield from orig_handle_knockout(target, attacker, opponent, state)
+        sync_area_zero_bench_sizes(state)
+        if len(opponent.bench) > int(getattr(opponent, "benchSize", 5)):
+            yield from enforce_bench_limit_for_player(opponent, state)
+
+    prev_play_mon = ptcg_reducer.reduce_play_pokemon_action
+
+    def wrapped_play_mon_az(action, state):
+        prev_play_mon(action, state)
+        sync_area_zero_bench_sizes(state)
+
+    prev_player_get_actions = Player.get_actions
+
+    def wrapped_player_get_actions_b2(self, state):
+        sync_area_zero_bench_sizes(state)
+        actions = prev_player_get_actions(self, state)
+        extra = []
+        # Stadium in-play abilities (e.g., Academy at Night)
+        for stad in getattr(state, "stadium", []):
+            fn = getattr(stad, "get_in_play_actions", None)
+            if callable(fn):
+                extra.extend(fn(state))
+        # Hand-triggered Pokemon abilities (e.g., Talonflame ex Excited Dive)
+        for card in list(self.hand):
+            fn = getattr(card, "get_hand_ability_actions", None)
+            if callable(fn):
+                extra.extend(fn(state))
+        if extra:
+            if actions and type(actions[-1]).__name__ == "PassTurn":
+                actions = actions[:-1] + extra + [actions[-1]]
+            else:
+                actions = actions + extra
+        return actions
+
+    StateChecker._check_zone_sizes = wrapped_check_zone_sizes
+    ptcg_reducer.reduce_attack_action = wrapped_reduce_attack_action
+    ptcg_reducer._handle_knockout = wrapped_handle_knockout
+    ptcg_reducer.reduce_play_pokemon_action = wrapped_play_mon_az
+    Player.get_actions = wrapped_player_get_actions_b2
+
+    for mod_name, mod in list(sys.modules.items()):
+        if mod is None:
+            continue
+        if not (mod_name.startswith("ptcg.") or mod_name.startswith("src.cards.engine_cards.")):
+            continue
+        if getattr(mod, "reduce_attack_action", None) is orig_reduce_attack_action:
+            setattr(mod, "reduce_attack_action", wrapped_reduce_attack_action)
+        if getattr(mod, "_handle_knockout", None) is orig_handle_knockout:
+            setattr(mod, "_handle_knockout", wrapped_handle_knockout)
+        if getattr(mod, "reduce_play_pokemon_action", None) is prev_play_mon:
+            setattr(mod, "reduce_play_pokemon_action", wrapped_play_mon_az)
+
     _HOOKS_INSTALLED = True
 
 
@@ -286,6 +419,33 @@ def register_trainer_cards(force: bool = False) -> None:
         MEG124PremiumPowerPro,
         MEG132WallysCompassion,
         SSP177GravityMountain,
+    )
+    from src.cards.engine_cards.stage4_batch2 import (
+        C30066MewEX,
+        CRI061Metagross,
+        DLR088TalonflameEX,
+        DRI078Zeraora,
+        JTG056LilliesClefairyEXFixed,
+        JTG151LilliesPearl,
+        MEG104MegaKangaskhanEX,
+        PBL041Annihilape,
+        PFL094WondrousPatch,
+        POR052Drapion,
+        POR088TelepathicPsychicEnergy,
+        SCR057Slowpoke,
+        SCR058Slowking,
+        SCR131AreaZeroUnderdepths,
+        SCR135GlassTrumpet,
+        SFA047Kyurem,
+        SFA054AcademyAtNight,
+        SFA063Powerglass,
+        SSP056ChienPao,
+        SSP076LatiasEXFixed,
+        SSP111Passimian,
+        TEF025IronLeavesEX,
+        TEF145CiphermaniacsCodebreakingFixed,
+        TWM064WellspringMaskOgerponEX,
+        TWM166BoomerangEnergy,
     )
     from src.cards.engine_cards.stage4_nzoroark import (
         ASC155NsZekrom,
@@ -365,6 +525,32 @@ def register_trainer_cards(force: bool = False) -> None:
         PRE095BindingMochi,
         TEF152HerosCape,
         JTG152NsCastle,
+        # Stage 4 Batch 2: Basic Box & Slowking
+        JTG056LilliesClefairyEXFixed,
+        SSP076LatiasEXFixed,
+        TEF145CiphermaniacsCodebreakingFixed,
+        MEG104MegaKangaskhanEX,
+        TEF025IronLeavesEX,
+        SSP111Passimian,
+        SSP056ChienPao,
+        TWM064WellspringMaskOgerponEX,
+        DLR088TalonflameEX,
+        SCR135GlassTrumpet,
+        JTG151LilliesPearl,
+        SCR131AreaZeroUnderdepths,
+        SCR057Slowpoke,
+        SCR058Slowking,
+        SFA047Kyurem,
+        CRI061Metagross,
+        PBL041Annihilape,
+        POR052Drapion,
+        DRI078Zeraora,
+        C30066MewEX,
+        PFL094WondrousPatch,
+        SFA063Powerglass,
+        SFA054AcademyAtNight,
+        POR088TelepathicPsychicEnergy,
+        TWM166BoomerangEnergy,
     ):
         _register_class(cls)
 
@@ -389,6 +575,7 @@ def register_trainer_cards(force: bool = False) -> None:
         ("MEG-116", "ASC", "187"),   # Fighting Gong
         ("MEG-124", "ASC", "199"),   # Premium Power Pro
         ("SSP-177", "SSP", "250"),   # Gravity Mountain Gold
+        ("SVI-173", "MEG", "115"),   # Energy Switch
     ]
     for base_id, alias_set, alias_num in alias_specs:
         base_cls = registry.get(base_id)

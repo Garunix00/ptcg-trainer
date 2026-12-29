@@ -81,8 +81,9 @@ function renderPokemonCard(mon, role, benchSlot) {
 }
 
 function renderBench5(benchList) {
+  const cap = Math.max(5, benchList.length);
   const slots = [];
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < cap; i++) {
     if (i < benchList.length) {
       slots.push(renderPokemonCard(benchList[i], "bench", i + 1));
     } else {

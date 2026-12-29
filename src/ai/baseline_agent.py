@@ -202,6 +202,16 @@ class BaselineAgent:
         elif my_active_name == "Hariyama" and my_active_e >= 3:
             est_dmg = 210
 
+        # 0a. Copied attack selection (Night Joker / Seek Inspiration)
+        if len(chosen) == 1 and hasattr(chosen[0], "copied_attack"):
+            atk = chosen[0].copied_attack
+            aname = getattr(atk, "name", "")
+            if aname in ("Trifrost", "Thunder Raid", "Flamebody Cannon", "Rampaging Thunder"):
+                return 260.0
+            if aname in ("Ghostly Blow", "Hazardous Tail", "Metallic Hammer"):
+                return 170.0
+            return float(getattr(atk, "damage", 0)) + 20.0
+
         # 0. Adrena-Brain counter-count selection (1, 2, or 3 counters)
         if len(chosen) == 1 and hasattr(chosen[0], "damage_counters"):
             return float(chosen[0].damage_counters) * 10.0

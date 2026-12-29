@@ -571,7 +571,7 @@ def build_custom_env(
     for pl in (p1, p2):
         pl.firstTurn = False
         pl.supporterPlayedTurn = False
-        pl.energyAttachedTurn = False
+        pl.energyPlayedTurn = False
         pl.stadiumPlayedTurn = False
         pl.retreatedTurn = False
         pl.onceUsedTurn = {}
