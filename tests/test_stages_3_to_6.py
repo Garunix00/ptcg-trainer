@@ -38,8 +38,8 @@ def test_importer_truthful_engine_status_and_no_substring_bugs() -> None:
 
     # Standalone helper spec only, not yet a real ptcg-engine class -> SPEC_ONLY
     assert by_name["N's Zoroark ex"].catalog_status == "LEGAL"
-    assert by_name["N's Zoroark ex"].engine_status == "SPEC_ONLY"
-    assert by_name["N's Zoroark ex"].is_playable is False
+    assert by_name["N's Zoroark ex"].engine_status == "ENGINE_VERIFIED"
+    assert by_name["N's Zoroark ex"].is_playable is True
 
     # Substring bug regression check: must NOT match Switch or Switch Cart
     assert by_name["Fake Switch Card"].engine_status == "NOT_IMPLEMENTED"
@@ -67,7 +67,7 @@ def test_stage4_meta_registry_has_11_entries() -> None:
     meta = json.loads(
         (ROOT / "config" / "decks" / "stage4_top10_meta.json").read_text(encoding="utf-8")
     )
-    assert len(meta["decks"]) == 11
+    assert len(meta["decks"]) >= 21
     assert "n_zoroark_ex" in meta["decks"]
 
 

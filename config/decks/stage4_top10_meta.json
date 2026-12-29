@@ -6,78 +6,223 @@
       "name": "Dragapult ex",
       "tier": "S",
       "meta_share_pct": 17.4,
-      "primary_threats": ["Phantom Dive 60-damage bench spread", "Boss's Orders", "Unfair Stamp", "Munkidori bounce"],
+      "primary_threats": [
+        "Phantom Dive 60-damage bench spread",
+        "Boss's Orders",
+        "Unfair Stamp",
+        "Munkidori bounce"
+      ],
       "key_matchup_notes": "Struggles vs Crustle and Slowking; edges out Ogerpon Meganium."
     },
     "basic_box": {
       "name": "Basic Box (Mega Kangaskhan ex)",
       "tier": "S",
       "meta_share_pct": 8.3,
-      "primary_threats": ["Area Zero wide bench", "Crispin energy acceleration", "Unfair Stamp", "Boss's Orders"],
+      "primary_threats": [
+        "Area Zero wide bench",
+        "Crispin energy acceleration",
+        "Unfair Stamp",
+        "Boss's Orders"
+      ],
       "key_matchup_notes": "Las Vegas Regional winner; favored vs Dragapult ex, struggles vs Crustle."
     },
     "n_zoroark_ex": {
       "name": "N's Zoroark ex",
       "tier": "A",
       "meta_share_pct": 6.9,
-      "primary_threats": ["Night Joker toolbox copying", "Pecharunt ex free pivot + poison", "Munkidori", "Boss's Orders"],
+      "primary_threats": [
+        "Night Joker toolbox copying",
+        "Pecharunt ex free pivot + poison",
+        "Munkidori",
+        "Boss's Orders"
+      ],
       "key_matchup_notes": "Favored vs Mega Rayquaza ex and edges Dragapult ex; hard losses vs Crustle."
     },
     "slowking": {
       "name": "Slowking",
       "tier": "A",
       "meta_share_pct": 6.2,
-      "primary_threats": ["Academy at Night top-decking", "Kyurem spread", "Single-prize trade advantage"],
+      "primary_threats": [
+        "Academy at Night top-decking",
+        "Kyurem spread",
+        "Single-prize trade advantage"
+      ],
       "key_matchup_notes": "Strongest top-deck answer into Dragapult ex and Crustle."
     },
     "mega_excadrill_ex": {
       "name": "Mega Excadrill ex",
       "tier": "A",
       "meta_share_pct": 4.5,
-      "primary_threats": ["Metang acceleration", "Genesect ex", "3-prize Mega durability"],
+      "primary_threats": [
+        "Metang acceleration",
+        "Genesect ex",
+        "3-prize Mega durability"
+      ],
       "key_matchup_notes": "Crushes Crustle and beats N's Zoroark ex; loses to Dragapult Blaziken."
     },
     "crustle": {
       "name": "Crustle",
       "tier": "A",
       "meta_share_pct": 3.2,
-      "primary_threats": ["Anti-ex wall stall", "Forcing non-ex attackers"],
+      "primary_threats": [
+        "Anti-ex wall stall",
+        "Forcing non-ex attackers"
+      ],
       "key_matchup_notes": "Severe gatekeeper against Dragapult ex, Basic Box, and N's Zoroark ex."
     },
     "ogerpon_meganium": {
       "name": "Ogerpon Meganium",
       "tier": "B",
       "meta_share_pct": 4.9,
-      "primary_threats": ["Explosive Grass energy stacking", "Teal Mask Ogerpon ex draw"],
+      "primary_threats": [
+        "Explosive Grass energy stacking",
+        "Teal Mask Ogerpon ex draw"
+      ],
       "key_matchup_notes": "Beats Basic Box, Zoroark, and Mega Excadrill; loses to Dragapult ex."
     },
     "dragapult_dudunsparce": {
       "name": "Dragapult Dudunsparce",
       "tier": "B",
       "meta_share_pct": 3.7,
-      "primary_threats": ["Consistent Run Away Draw loop", "Phantom Dive spread"],
+      "primary_threats": [
+        "Consistent Run Away Draw loop",
+        "Phantom Dive spread"
+      ],
       "key_matchup_notes": "Consistency-focused Dragapult variant."
     },
     "dragapult_blaziken": {
       "name": "Dragapult Blaziken",
       "tier": "B",
       "meta_share_pct": 2.8,
-      "primary_threats": ["Blaziken ex energy recovery", "Phantom Dive pressure"],
+      "primary_threats": [
+        "Blaziken ex energy recovery",
+        "Phantom Dive pressure"
+      ],
       "key_matchup_notes": "Strong counter-pick into Mega Excadrill ex."
     },
     "mega_rayquaza_ex": {
       "name": "Mega Rayquaza ex",
       "tier": "B",
       "meta_share_pct": 4.2,
-      "primary_threats": ["Area Zero high-damage ceiling", "3-prize burst"],
+      "primary_threats": [
+        "Area Zero high-damage ceiling",
+        "3-prize burst"
+      ],
       "key_matchup_notes": "High variance; heavily preyed upon by N's Zoroark ex."
     },
     "mega_lucario_hariyama": {
       "name": "Mega Lucario ex / Hariyama (Your Deck)",
       "tier": "Custom",
       "meta_share_pct": 0.0,
-      "primary_threats": ["Hariyama Heave-Ho Catcher gust", "Mega Brave 270 + Premium Power Pro", "Aura Jab recycling"],
+      "primary_threats": [
+        "Hariyama Heave-Ho Catcher gust",
+        "Mega Brave 270 + Premium Power Pro",
+        "Aura Jab recycling"
+      ],
       "key_matchup_notes": "3-prize Mega exposure must be carefully managed against Dragapult and Basic Box."
+    },
+    "alakazam_dudunsparce": {
+      "name": "Alakazam Dudunsparce",
+      "tier": "Rogue",
+      "meta_share_pct": 1.5,
+      "primary_threats": [
+        "Hand-size scaling damage",
+        "Dudunsparce Run Away Draw loop",
+        "Single-prize trade"
+      ],
+      "key_matchup_notes": "Punishes slow setup; vulnerable to Judge / Unfair Stamp hand disruption."
+    },
+    "talonflame_dusknoir": {
+      "name": "Talonflame Dusknoir",
+      "tier": "Rogue",
+      "meta_share_pct": 1.2,
+      "primary_threats": [
+        "Cursed Blast burst KOs",
+        "Fast Stage 2 pressure",
+        "Multi-prize swing turns"
+      ],
+      "key_matchup_notes": "Uses Dusknoir prize manipulation to set up Unfair Stamp / comeback turns."
+    },
+    "hide_n_sneak_dhelmise": {
+      "name": "Hide 'n' Sneak (Dhelmise)",
+      "tier": "Rogue",
+      "meta_share_pct": 1.0,
+      "primary_threats": [
+        "Retreat/switch lock",
+        "Damage spread & trap control"
+      ],
+      "key_matchup_notes": "Punishes decks low on Switch / Air Balloon / Pecharunt ex pivots."
+    },
+    "rockets_honchkrow": {
+      "name": "Team Rocket's Honchkrow",
+      "tier": "Rogue",
+      "meta_share_pct": 1.4,
+      "primary_threats": [
+        "Team Rocket Trainer engine",
+        "Darkness disruption & snipe"
+      ],
+      "key_matchup_notes": "Snowballs quickly with Team Rocket's Petrel and hand/board disruption."
+    },
+    "festival_lead": {
+      "name": "Festival Lead",
+      "tier": "Rogue",
+      "meta_share_pct": 1.8,
+      "primary_threats": [
+        "Festival Grounds double attacks",
+        "Dipplin / Thwackey search engine",
+        "Single-prize efficiency"
+      ],
+      "key_matchup_notes": "Heavily stadium-dependent; bumping Festival Grounds cuts output in half."
+    },
+    "mega_sharpedo_ex": {
+      "name": "Mega Sharpedo ex",
+      "tier": "Rogue",
+      "meta_share_pct": 1.3,
+      "primary_threats": [
+        "High-HP 3-prize Darkness attacker",
+        "Pecharunt ex / Munkidori synergy"
+      ],
+      "key_matchup_notes": "Strong into Psychic decks; must protect 3-prize Mega from Grass/Fighting burst."
+    },
+    "cynthias_garchomp_ex": {
+      "name": "Cynthia's Garchomp ex",
+      "tier": "B",
+      "meta_share_pct": 2.4,
+      "primary_threats": [
+        "Cynthia's Roserade damage buff",
+        "High-HP Fighting attacker + draw"
+      ],
+      "key_matchup_notes": "Durable midgame board; Roserade bench snipes reduce its damage ceiling."
+    },
+    "ethans_typhlosion": {
+      "name": "Ethan's Typhlosion",
+      "tier": "B",
+      "meta_share_pct": 2.1,
+      "primary_threats": [
+        "Ethan's Adventure scaling",
+        "Single-prize Fire OHKOs"
+      ],
+      "key_matchup_notes": "Favorable prize trade into 2- and 3-prize ex decks once discard is stacked."
+    },
+    "mega_venusaur_ex": {
+      "name": "Mega Venusaur ex",
+      "tier": "Rogue",
+      "meta_share_pct": 1.1,
+      "primary_threats": [
+        "Massive 3-prize Grass tank",
+        "Healing & status stall"
+      ],
+      "key_matchup_notes": "Hard to OHKO without Fire weakness; Wally's Compassion resets damage math."
+    },
+    "mega_starmie_ex": {
+      "name": "Mega Starmie ex",
+      "tier": "Rogue",
+      "meta_share_pct": 1.0,
+      "primary_threats": [
+        "Fast Water/Psychic bench pressure",
+        "Low-cost 3-prize tempo"
+      ],
+      "key_matchup_notes": "Pushes early tempo; vulnerable to Lightning/Darkness retaliation."
     }
   }
 }

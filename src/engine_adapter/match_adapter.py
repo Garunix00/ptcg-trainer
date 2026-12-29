@@ -103,10 +103,19 @@ def prize_value_for_card(is_mega_ex: bool = False, is_ex: bool = False) -> int:
 
 def load_config_deck_lines(deck_key: str, deck_file: Path | None = None) -> tuple[list[str], dict[str, int]]:
     """Load a deck from config/decks/*.json into ptcg-engine lines + {card_name: qty} counts."""
-    path = deck_file or (ROOT / "config" / "decks" / "stage2_matchup.json")
-    data = json.loads(path.read_text(encoding="utf-8"))
-    if deck_key not in data:
-        raise KeyError(f"Deck '{deck_key}' not found in {path}")
+    candidates = [deck_file] if deck_file is not None else [
+        ROOT / "config" / "decks" / "stage2_matchup.json",
+        ROOT / "config" / "decks" / "n_zoroark_ex.json",
+    ]
+    data = None
+    for path in candidates:
+        if path and path.exists():
+            loaded = json.loads(path.read_text(encoding="utf-8"))
+            if deck_key in loaded:
+                data = loaded
+                break
+    if data is None:
+        raise KeyError(f"Deck '{deck_key}' not found in config/decks/")
     raw_cards = data[deck_key]["cards"]
     lines: list[str] = []
     counts: dict[str, int] = {}

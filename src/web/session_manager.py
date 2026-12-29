@@ -33,6 +33,12 @@ PLAYABLE_DECKS: dict[str, dict[str, str]] = {
         "short": "Dragapult ex",
         "archetype": "Dragapult ex",
     },
+    "n_zoroark_ex": {
+        "key": "n_zoroark_ex",
+        "label": "N's Zoroark ex (TEF-POR)",
+        "short": "N's Zoroark ex",
+        "archetype": "N's Zoroark ex",
+    },
 }
 
 

@@ -90,6 +90,10 @@ def _install_engine_hooks() -> None:
                 _trigger_bench_entry_stadiums(card, state)
 
     def wrapped_retreat_cost(pokemon, state):
+        if str(getattr(pokemon, "name", "")).startswith("N's ") and any(
+            getattr(s, "ns_free_retreat", False) for s in getattr(state, "stadium", [])
+        ):
+            return []
         cost = list(orig_retreat_cost(pokemon, state))
         if not cost or ptcg_utils.is_tools_suppressed(state):
             return cost
@@ -111,10 +115,32 @@ def _install_engine_hooks() -> None:
             bonus = int(getattr(ptcg_utils.current_player(state), "fighting_damage_bonus", 0))
             if bonus > 0:
                 action.attack.damage += bonus
+        if (
+            isinstance(action, AttackAction)
+            and action.target in ptcg_utils.opponent_active(state)
+            and action.attack.damage > 0
+        ):
+            from ptcg.core.enums import PokemonType, SpecialCondition
+
+            cur_p = ptcg_utils.current_player(state)
+            ex_bonus = int(getattr(cur_p, "ex_damage_bonus", 0))
+            if ex_bonus > 0 and getattr(action.target, "pokemonType", None) == PokemonType.EX:
+                action.attack.damage += ex_bonus
+
+            is_poisoned = bool(
+                getattr(action.source, "_is_poisoned", False)
+                or SpecialCondition.POISONED in getattr(action.source, "specialConditions", set())
+            )
+            if is_poisoned and not ptcg_utils.is_tools_suppressed(state):
+                for att in getattr(action.source, "attachment", []):
+                    p_bonus = int(getattr(att, "poison_damage_bonus", 0))
+                    if p_bonus > 0:
+                        action.attack.damage += p_bonus
 
     def wrapped_next_turn(state):
         player = ptcg_utils.current_player(state)
         player.fighting_damage_bonus = 0
+        player.ex_damage_bonus = 0
         orig_next_turn(state)
 
     def wrapped_switch_pokemon(pokemon1, pokemon2, player):
@@ -261,6 +287,25 @@ def register_trainer_cards(force: bool = False) -> None:
         MEG132WallysCompassion,
         SSP177GravityMountain,
     )
+    from src.cards.engine_cards.stage4_nzoroark import (
+        ASC155NsZekrom,
+        CRI082SpecialRedCard,
+        DRI176TeamRocketsPetrel,
+        JTG026NsDarumaka,
+        JTG027NsDarmanitan,
+        JTG097NsZorua,
+        JTG098NsZoroarkEX,
+        JTG116NsReshiram,
+        JTG143BlackBeltsTraining,
+        JTG152NsCastle,
+        JTG153NsPPUp,
+        MEG088Yveltal,
+        PRE095BindingMochi,
+        SFA039PecharuntEX,
+        SSP170Cyrano,
+        TEF152HerosCape,
+        TWM131Tatsugiri,
+    )
     from src.cards.engine_cards.stage2_overrides import (
         SCR133CrispinFixed,
         SFA092FezandipitiEXFixed,
@@ -302,6 +347,24 @@ def register_trainer_cards(force: bool = False) -> None:
         MEG124PremiumPowerPro,
         ASC181AirBalloon,
         SSP177GravityMountain,
+        # Stage 4 Batch 1: N's Zoroark ex
+        JTG097NsZorua,
+        JTG098NsZoroarkEX,
+        ASC155NsZekrom,
+        JTG026NsDarumaka,
+        JTG027NsDarmanitan,
+        JTG116NsReshiram,
+        MEG088Yveltal,
+        TWM131Tatsugiri,
+        SFA039PecharuntEX,
+        SSP170Cyrano,
+        DRI176TeamRocketsPetrel,
+        JTG143BlackBeltsTraining,
+        JTG153NsPPUp,
+        CRI082SpecialRedCard,
+        PRE095BindingMochi,
+        TEF152HerosCape,
+        JTG152NsCastle,
     ):
         _register_class(cls)
 
