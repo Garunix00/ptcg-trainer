@@ -71,9 +71,9 @@ def test_live_coach_analyzes_real_masked_obs_and_respects_hide_odds() -> None:
     d_pult, c_pult = load_config_deck_lines("dragapult_ex_las_vegas")
 
     session = EngineSession(d_luc, d_pult, seed=55, mode="coaching")
-    # Pick initial actives
-    session.step_index(0)
-    session.step_index(0)
+    # Complete opening coin-flip turn order + initial Active/Bench setup
+    while session.env.start_stage:
+        session.step_index(0)
     obs = session.observe(PlayerId.PLAYER1)
 
     snap_visible = analyze_live_position(

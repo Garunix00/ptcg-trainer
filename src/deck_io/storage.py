@@ -46,6 +46,63 @@ def list_saved_decks() -> list[str]:
     return sorted(p.name for p in GAMES_DIR.glob("*_deck_*.json"))
 
 
+def list_confirmed_decks() -> list[dict]:
+    """Return metadata for user-confirmed 60-card playable decks saved from /tools."""
+    if not GAMES_DIR.exists():
+        return []
+    out: list[dict] = []
+    for p in sorted(GAMES_DIR.glob("*_deck_*.json"), reverse=True):
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        if not isinstance(data, dict) or not isinstance(data.get("cards"), list):
+            continue
+        if int(data.get("total_cards", 0)) != 60:
+            continue
+        deck_name = str(data.get("deck_name") or p.stem).strip()
+        out.append(
+            {
+                "key": f"custom:{p.name}",
+                "filename": p.name,
+                "label": f"[Custom] {deck_name}",
+                "short": deck_name,
+                "archetype": deck_name,
+                "format_id": str(data.get("format_id", "standard_2026_27")),
+            }
+        )
+    return out
+
+
+def load_confirmed_deck(filename: str) -> tuple[list[str], dict[str, int], dict]:
+    """Load a confirmed deck JSON into ptcg-engine lines, {name: qty} counts, and metadata."""
+    safe = Path(filename).name
+    path = GAMES_DIR / safe
+    if not path.exists() or path.suffix != ".json" or "_deck_" not in safe:
+        raise FileNotFoundError(f"Confirmed deck '{safe}' not found.")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    raw_cards = list(data.get("cards") or [])
+    lines: list[str] = []
+    counts: dict[str, int] = {}
+    for entry in raw_cards:
+        qty = int(entry.get("qty", 0))
+        name = str(entry.get("name", "")).strip()
+        set_code = str(entry.get("set_code", "")).strip().upper()
+        num = str(entry.get("number", "")).strip()
+        if qty <= 0 or not name:
+            continue
+        lines.append(f"{qty} {name} {set_code} {num}".strip())
+        counts[name] = counts.get(name, 0) + qty
+    meta = {
+        "key": f"custom:{safe}",
+        "filename": safe,
+        "label": f"[Custom] {str(data.get('deck_name') or path.stem).strip()}",
+        "short": str(data.get("deck_name") or path.stem).strip(),
+        "archetype": str(data.get("deck_name") or path.stem).strip(),
+    }
+    return lines, counts, meta
+
+
 def save_board_position(name: str, position: dict) -> Path:
     POS_DIR.mkdir(parents=True, exist_ok=True)
     path = POS_DIR / f"{_safe_name(name)}.json"

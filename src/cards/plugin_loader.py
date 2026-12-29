@@ -220,10 +220,18 @@ def _install_engine_hooks() -> None:
         return actions
 
     def wrapped_determine_first(self):
-        orig_determine_first(self)
-        first_player = ptcg_utils.current_player(self.gamestate)
-        second_player = ptcg_utils.opponent_player(self.gamestate)
-        second_player.supporterPlayedTurn = False
+        chosen_first = getattr(self.gamestate, "_chosen_first_player_id", None)
+        if chosen_first is not None:
+            self.gamestate.turn = chosen_first
+            first_player = ptcg_utils.current_player(self.gamestate)
+            second_player = ptcg_utils.opponent_player(self.gamestate)
+            first_player.supporterPlayedTurn = True
+            second_player.supporterPlayedTurn = False
+        else:
+            orig_determine_first(self)
+            first_player = ptcg_utils.current_player(self.gamestate)
+            second_player = ptcg_utils.opponent_player(self.gamestate)
+            second_player.supporterPlayedTurn = False
         if first_player.left:
             ptcg_utils.move_cards(
                 first_player.left[0],
@@ -886,17 +894,57 @@ def _install_engine_hooks() -> None:
         if getattr(mod, "trigger_attack_abilities", None) is prev_trigger_atk_b7:
             setattr(mod, "trigger_attack_abilities", wrapped_trigger_atk_b7)
 
-    # Official PTCG Setup Phase hook: Active Basic + optional Bench Basics from opening hand
+    # Official PTCG Setup Phase hook: Opening Coin Flip + First/Second choice -> Active Basic + optional Bench Basics
+    class _TurnOrderChoice:
+        def __init__(self, mode_key: str, label: str) -> None:
+            self.mode_key = mode_key
+            self.name = label
+            self.id = f"MODE-{mode_key}"
+
     def wrapped_run_start_stage(self):
         from ptcg.core.action import PlayPokemonAction
+        from ptcg.core.enums import Coin as _Coin
         from ptcg.core.reducer import (
             choose_card_actions,
             reduce_choose_card_actions,
             reduce_play_pokemon_action,
         )
 
+        # 0. Official PTCG Opening Coin Flip BEFORE looking at hand or setting Active/Bench
+        flip = ptcg_utils.flip_coin(self.gamestate)
+        flip_winner = self.gamestate.player1 if flip == _Coin.HEAD else self.gamestate.player2
+        flip_loser = self.gamestate.player2 if flip_winner is self.gamestate.player1 else self.gamestate.player1
+        self.gamestate.turn = flip_winner.id
+        self.gamestate._turn_order_choosing = True
+        self.gamestate.auto_events.append(
+            f"Opening coin flip: {flip_winner.id.name} won the flip and chooses who goes first."
+        )
+
+        order_opts = [
+            _TurnOrderChoice("go_first", "Go First (Play Turn 1 — draw 1, no Supporter/Attack)"),
+            _TurnOrderChoice("go_second", "Go Second (Play Turn 2 — Supporter & Attack allowed)"),
+        ]
+        order_actions = choose_card_actions(
+            flip_winner.id,
+            flip_winner.id,
+            1,
+            1,
+            order_opts,
+            tips="Opening Coin Flip Won! Choose whether to Go First or Go Second (before viewing your hand).",
+        )
+        order_pick = yield from reduce_choose_card_actions(order_actions, self.gamestate)
+        self.gamestate._turn_order_choosing = False
+
+        chose_first = bool(order_pick and getattr(order_pick[0], "mode_key", "go_first") == "go_first")
+        first_id = flip_winner.id if chose_first else flip_loser.id
+        self.gamestate._chosen_first_player_id = first_id
+        self.gamestate.auto_events.append(
+            f"{flip_winner.id.name} chose to go {'FIRST' if chose_first else 'SECOND'}. {first_id.name} will go first."
+        )
+
         for player in [self.gamestate.player1, self.gamestate.player2]:
             self.gamestate.turn = player.id
+            role_tag = "Going FIRST" if player.id == first_id else "Going SECOND"
 
             # 1. Required: Choose 1 Basic Pokemon for the Active Spot
             basic_pokemon = [
@@ -910,7 +958,10 @@ def _install_engine_hooks() -> None:
                 1,
                 1,
                 basic_pokemon,
-                tips="The game start. You should choose 1 basic Pokemon and put it onto active spot.",
+                tips=(
+                    f"The game start ({role_tag}). "
+                    "You should choose 1 basic Pokemon and put it onto active spot."
+                ),
             )
             active_pick = yield from reduce_choose_card_actions(active_actions, self.gamestate)
             reduce_play_pokemon_action(
@@ -935,8 +986,8 @@ def _install_engine_hooks() -> None:
                     remaining_basics,
                     indexed=True,
                     tips=(
-                        f"Setup (Bench {len(player.bench)}/5): Choose a Basic Pokemon from your hand "
-                        "to place onto your Bench, or finish setup."
+                        f"Setup (Bench {len(player.bench)}/5 · {role_tag}): "
+                        "Choose a Basic Pokemon from your hand to place onto your Bench, or finish setup."
                     ),
                 )
                 bench_pick = yield from reduce_choose_card_actions(bench_actions, self.gamestate)
@@ -1084,6 +1135,29 @@ def _install_engine_hooks() -> None:
     ptcg_utils.next_turn = wrapped_next_turn_checkup
     Player.get_actions = wrapped_player_actions_status
 
+    # Universal coin-flip logging hook + initial-state auto_events flush
+    orig_flip_coin = ptcg_utils.flip_coin
+    orig_yield_initial_state = PokemonTCG._yield_initial_state
+
+    def wrapped_flip_coin(state=None):
+        before_len = len(state.auto_events) if state is not None and hasattr(state, "auto_events") else 0
+        res = orig_flip_coin(state)
+        if state is not None and hasattr(state, "auto_events"):
+            added = state.auto_events[before_len:]
+            has_coin_log = any("coin" in str(ev).lower() for ev in added)
+            if not has_coin_log:
+                side = "HEADS" if res == Coin.HEAD else "TAILS"
+                state.auto_events.append(f"Coin flip: {side}.")
+        return res
+
+    def wrapped_yield_initial_state(self):
+        result = orig_yield_initial_state(self)
+        self.gamestate.auto_events = []
+        return result
+
+    ptcg_utils.flip_coin = wrapped_flip_coin
+    PokemonTCG._yield_initial_state = wrapped_yield_initial_state
+
     for mod_name, mod in list(sys.modules.items()):
         if mod is None:
             continue
@@ -1093,6 +1167,8 @@ def _install_engine_hooks() -> None:
             setattr(mod, "reduce_attack_action", wrapped_reduce_atk_retreat_lock)
         if getattr(mod, "next_turn", None) is prev_next_turn_pt:
             setattr(mod, "next_turn", wrapped_next_turn_checkup)
+        if getattr(mod, "flip_coin", None) is orig_flip_coin:
+            setattr(mod, "flip_coin", wrapped_flip_coin)
 
     _HOOKS_INSTALLED = True
 

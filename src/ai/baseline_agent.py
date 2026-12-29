@@ -226,10 +226,12 @@ class BaselineAgent:
         elif my_active_name == "Hariyama" and my_active_e >= 3:
             est_dmg = 210
 
-        # 0a0. Mode selection (Festival Lead 2nd attack, Kieran)
+        # 0a0. Mode selection (Opening Go First/Second, Festival Lead 2nd attack, Kieran)
         if len(chosen) == 1 and hasattr(chosen[0], "mode_key"):
             if chosen[0].mode_key == "attack_again":
                 return 250.0
+            if chosen[0].mode_key in ("go_first", "go_second"):
+                return self.rng.uniform(40.0, 60.0)
             return 80.0
 
         # 0a. Copied attack selection (Night Joker / Seek Inspiration)

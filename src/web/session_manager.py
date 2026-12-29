@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import random
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -11,7 +12,7 @@ if str(ROOT) not in sys.path:
 
 from src.ai.baseline_agent import BaselineAgent
 from src.coach.live_coach import _card_printed_stats, analyze_live_position
-from src.deck_io.storage import save_game_replay
+from src.deck_io.storage import list_confirmed_decks, load_confirmed_deck, save_game_replay
 from src.engine_adapter.match_adapter import (
     BestOfThreeMatch,
     EngineSession,
@@ -150,6 +151,153 @@ PLAYABLE_DECKS: dict[str, dict[str, str]] = {
 }
 
 
+def _norm_deck_token(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", (text or "").lower())
+
+
+def resolve_deck_key_from_name(
+    deck_name: str,
+    fallback: str = "mega_lucario_hariyama_las_vegas",
+) -> str:
+    """Resolve a saved replay's deck display name to one of the 21 PLAYABLE_DECKS keys."""
+    raw = (deck_name or "").strip()
+    if not raw:
+        return fallback
+    low = raw.lower()
+    norm = _norm_deck_token(raw)
+
+    # 1. Exact match on key, label, archetype, or short name
+    for key, meta in PLAYABLE_DECKS.items():
+        for field in (key, meta["label"], meta["archetype"], meta["short"]):
+            if low == field.lower() or (norm and norm == _norm_deck_token(field)):
+                return key
+
+    # 2. Longest substring match across label / archetype / short / spaced key
+    best_key: str | None = None
+    best_score = 0
+    for key, meta in PLAYABLE_DECKS.items():
+        candidates = (
+            meta["label"].lower(),
+            meta["archetype"].lower(),
+            meta["short"].lower(),
+            key.replace("_", " ").lower(),
+        )
+        for cand in candidates:
+            if not cand:
+                continue
+            if cand in low or low in cand:
+                score = len(cand)
+                if score > best_score:
+                    best_score = score
+                    best_key = key
+
+    return best_key or fallback
+
+
+def _counts_from_deck_lines(lines: list[str]) -> dict[str, int]:
+    """Parse ptcg-engine deck lines ('4 Dreepy TWM 128') into {card_name: qty} counts."""
+    counts: dict[str, int] = {}
+    for line in lines:
+        parts = str(line).strip().split()
+        if len(parts) < 2:
+            continue
+        try:
+            qty = int(parts[0])
+        except ValueError:
+            continue
+        if len(parts) >= 4:
+            name = " ".join(parts[1:-2])
+        else:
+            name = " ".join(parts[1:])
+        if name:
+            counts[name] = counts.get(name, 0) + qty
+    return counts
+
+
+def _resolve_deck_source(deck_key: str) -> tuple[list[str], dict[str, int], dict[str, str]]:
+    """Load deck lines, card counts, and metadata for either a built-in or custom confirmed deck."""
+    if deck_key in PLAYABLE_DECKS:
+        lines, counts = load_config_deck_lines(deck_key)
+        return lines, counts, PLAYABLE_DECKS[deck_key]
+    if deck_key.startswith("custom:"):
+        filename = deck_key.split(":", 1)[1]
+        try:
+            lines, counts, meta = load_confirmed_deck(filename)
+        except FileNotFoundError as exc:
+            raise ValueError(f"Unknown custom deck: {deck_key}") from exc
+        return lines, counts, meta
+    raise ValueError(f"Unknown deck: {deck_key}")
+
+
+def _extract_coin_flips(
+    events: list[str],
+    turn_num: int,
+    actor_tag: str,
+    context_label: str = "",
+    seq: int = 1,
+) -> dict[str, Any] | None:
+    """Extract coin flip outcomes from ptcg-engine auto_executed events."""
+    if not events:
+        return None
+
+    results: list[str] = []
+    for ev in events:
+        m = re.search(r"coin\s+flip:\s*(heads|tails)", str(ev), flags=re.IGNORECASE)
+        if m:
+            results.append(m.group(1).upper())
+
+    if not results:
+        for ev in events:
+            low = str(ev).lower()
+            if "coin" in low or "flipped" in low:
+                for m in re.finditer(r"\b(heads|tails)\b", low):
+                    results.append(m.group(1).upper())
+
+    if not results:
+        return None
+
+    heads = results.count("HEADS")
+    tails = results.count("TAILS")
+    if len(results) == 1:
+        summary = results[0]
+    elif heads > 0 and tails > 0:
+        summary = f"{heads} HEADS · {tails} TAILS"
+    elif heads > 0:
+        summary = f"{heads} HEADS"
+    else:
+        summary = f"{tails} TAILS"
+
+    friendly_notes = [
+        str(ev).strip()
+        for ev in events
+        if not re.match(r"^\s*coin\s+flip:\s*(heads|tails)\.?\s*$", str(ev), flags=re.IGNORECASE)
+        and (
+            "opening coin flip" in str(ev).lower()
+            or "goes first" in str(ev).lower()
+            or "will go first" in str(ev).lower()
+            or "flipped" in str(ev).lower()
+            or "checkup" in str(ev).lower()
+        )
+    ]
+    if friendly_notes:
+        detail = " | ".join(friendly_notes)
+    elif context_label:
+        detail = f"{context_label}: {', '.join(results)}"
+    else:
+        detail = ", ".join(results)
+
+    return {
+        "id": seq,
+        "turn": int(turn_num),
+        "actor": actor_tag,
+        "results": results,
+        "heads": heads,
+        "tails": tails,
+        "summary": summary,
+        "text": detail,
+    }
+
+
 def _action_category(action: Any, is_choosing: bool) -> str:
     if is_choosing:
         return "choice"
@@ -258,10 +406,14 @@ class WebMatchManager:
         self.pre_move_advice: dict[str, Any] | None = None
         self.recorded_outcome: str | None = None
         self.last_played_trainer: dict[str, Any] | None = None
+        self.last_coin_flip: dict[str, Any] | None = None
+        self._coin_flip_seq: int = 0
+        self.opp_archetype_label: str = PLAYABLE_DECKS[self.opp_deck_key]["archetype"]
 
     def get_meta(self) -> dict[str, Any]:
         return {
             "decks": list(PLAYABLE_DECKS.values()),
+            "custom_decks": list_confirmed_decks(),
             "modes": ["coaching", "regular"],
             "ai_levels": ["strong", "basic", "random"],
             "cached_images": count_cached_images(),
@@ -277,30 +429,33 @@ class WebMatchManager:
         hide_odds: bool = False,
         seed: int | None = None,
     ) -> dict[str, Any]:
-        if player_deck not in PLAYABLE_DECKS:
-            raise ValueError(f"Unknown player_deck: {player_deck}")
-        if opp_deck not in PLAYABLE_DECKS:
-            raise ValueError(f"Unknown opp_deck: {opp_deck}")
+        try:
+            d1_lines, d1_counts, d1_meta = _resolve_deck_source(player_deck)
+        except ValueError as exc:
+            raise ValueError(f"Unknown player_deck: {player_deck}") from exc
+        try:
+            d2_lines, d2_counts, d2_meta = _resolve_deck_source(opp_deck)
+        except ValueError as exc:
+            raise ValueError(f"Unknown opp_deck: {opp_deck}") from exc
         if mode not in ("coaching", "regular"):
             raise ValueError(f"Unknown mode: {mode}")
         if ai_level not in ("random", "basic", "strong"):
             raise ValueError(f"Unknown ai_level: {ai_level}")
 
         actual_seed = int(seed) if seed is not None else random.randint(1000, 999999)
-        d1_lines, d1_counts = load_config_deck_lines(player_deck)
-        d2_lines, d2_counts = load_config_deck_lines(opp_deck)
 
         self.player_deck_key = player_deck
         self.opp_deck_key = opp_deck
         self.player_counts = d1_counts
         self.opp_counts = d2_counts
+        self.opp_archetype_label = d2_meta["archetype"]
         self.mode = mode
         self.ai_level = ai_level
         self.bo3 = bool(bo3)
         self.hide_odds = bool(hide_odds)
 
-        d1_name = PLAYABLE_DECKS[player_deck]["label"]
-        d2_name = PLAYABLE_DECKS[opp_deck]["label"]
+        d1_name = d1_meta["label"]
+        d2_name = d2_meta["label"]
 
         self.match = BestOfThreeMatch(
             deck1_lines=d1_lines,
@@ -324,6 +479,7 @@ class WebMatchManager:
         self.last_coach_note = None
         self.pre_move_advice = None
         self.last_played_trainer = None
+        self.last_coin_flip = None
         self.event_log = [
             {
                 "actor": "SYS",
@@ -333,6 +489,7 @@ class WebMatchManager:
                 ),
             }
         ]
+        self._consume_auto_events("SYS", "Game Start")
         self._auto_advance_ai()
 
     def start_next_bo3_game(self) -> dict[str, Any]:
@@ -396,6 +553,36 @@ class WebMatchManager:
             "image_url": resolve_card_image_url(name, set_code, number),
         }
 
+    def _consume_auto_events(self, actor_tag: str, context_label: str = "") -> None:
+        if self.session is None:
+            return
+        events = [str(ev) for ev in (self.session.last_info.get("auto_executed") or []) if str(ev).strip()]
+        if not events:
+            return
+        for ev in events:
+            low = ev.lower()
+            if (
+                "coin flip:" in low
+                or "opening coin flip" in low
+                or "will go first" in low
+                or "pokemon checkup:" in low
+                or "can't retreat" in low
+                or "goes first" in low
+            ):
+                self.event_log.append({"actor": "SYS", "text": ev})
+
+        turn_num = int(getattr(self.session.env.gamestate, "turn_number", 0))
+        flip = _extract_coin_flips(
+            events,
+            turn_num=turn_num,
+            actor_tag=actor_tag,
+            context_label=context_label,
+            seq=self._coin_flip_seq + 1,
+        )
+        if flip is not None:
+            self._coin_flip_seq += 1
+            self.last_coin_flip = flip
+
     def _auto_advance_ai(self, max_ai_steps: int = 250) -> None:
         if self.session is None or self.ai is None:
             return
@@ -409,6 +596,7 @@ class WebMatchManager:
             self._record_trainer_play("AI", action_obj, label)
             self.session.step_index(ai_idx, elapsed_seconds=3)
             self.event_log.append({"actor": "AI", "text": label})
+            self._consume_auto_events("AI", label)
             steps += 1
         self._record_outcome_if_done()
 
@@ -514,6 +702,7 @@ class WebMatchManager:
         self._record_trainer_play("YOU", avail[action_index], chosen_label)
         self.session.step_index(action_index, elapsed_seconds=max(1, min(int(elapsed_seconds), 600)))
         self.event_log.append({"actor": "YOU", "text": chosen_label})
+        self._consume_auto_events("YOU", chosen_label)
         self._auto_advance_ai()
         self._record_outcome_if_done()
         return self.build_state_payload()
@@ -548,6 +737,7 @@ class WebMatchManager:
         ok = self.session.undo_to_player_turn(self.human_id)
         self.pre_move_advice = None
         self.last_played_trainer = None
+        self.last_coin_flip = None
         self.last_coach_note = "Reverted to your previous decision." if ok else "Nothing to undo yet."
         if ok:
             self.event_log.append({"actor": "SYS", "text": "Undo: reverted to your previous decision."})
@@ -800,7 +990,8 @@ class WebMatchManager:
                 obs,
                 your_deck_counts=self.player_counts,
                 opp_deck_counts=self.opp_counts,
-                opp_archetype=PLAYABLE_DECKS[self.opp_deck_key]["archetype"],
+                opp_archetype=self.opp_archetype_label
+                or PLAYABLE_DECKS.get(self.opp_deck_key, {}).get("archetype", self.match.deck2_name),
                 hide_odds=self.hide_odds,
             )
             coach_payload = {
@@ -841,6 +1032,14 @@ class WebMatchManager:
             else:
                 winner_label = "Draw (Time)"
 
+        is_turn_order = bool(getattr(self.session.env.gamestate, "_turn_order_choosing", False))
+        chosen_first_id = getattr(self.session.env.gamestate, "_chosen_first_player_id", None)
+        going_first: str | None = None
+        if chosen_first_id == self.human_id:
+            going_first = "you"
+        elif chosen_first_id is not None:
+            going_first = "opponent"
+
         return {
             "active": True,
             "mode": self.mode,
@@ -849,6 +1048,8 @@ class WebMatchManager:
             "hide_odds": self.hide_odds,
             "seed": self.session.seed,
             "turn_number": obs.get("turn_number", 0),
+            "going_first": going_first,
+            "turn_order_choosing": is_turn_order,
             "done": self.session.done,
             "winner": winner_label,
             "can_next_bo3_game": bool(self.bo3 and self.session.done and not self.match.is_match_over),
@@ -871,12 +1072,13 @@ class WebMatchManager:
             },
             "stadium": [_enrich_card(s) for s in obs.get("stadium", [])],
             "last_played_trainer": self.last_played_trainer,
+            "last_coin_flip": self.last_coin_flip,
             "self": {
                 "active": [_enrich_pokemon(m) for m in me.get("active", [])],
                 "bench": [_enrich_pokemon(m) for m in me.get("bench", [])],
                 "bench_size": int(getattr(self.session.env.gamestate.player1 if self.human_id == PlayerId.PLAYER1 else self.session.env.gamestate.player2, "benchSize", 5)),
-                "hand": [_enrich_card(c) for c in (me.get("hand") or [])],
-                "hand_count": me.get("hand_count", 0),
+                "hand": [] if is_turn_order else [_enrich_card(c) for c in (me.get("hand") or [])],
+                "hand_count": 0 if is_turn_order else me.get("hand_count", 0),
                 "deck_count": me.get("deck_count", 0),
                 "prize_count": me.get("prize_count", 0),
                 "discard": [_enrich_card(c) for c in me.get("discard", [])],
@@ -1016,6 +1218,7 @@ class WebMatchManager:
         self.opp_deck_key = opp_deck
         self.player_counts = d1_counts
         self.opp_counts = d2_counts
+        self.opp_archetype_label = PLAYABLE_DECKS[opp_deck]["archetype"]
         self.mode = mode
         self.ai_level = ai_level
         self.bo3 = False
@@ -1050,6 +1253,7 @@ class WebMatchManager:
         self.last_coach_note = None
         self.pre_move_advice = None
         self.last_played_trainer = None
+        self.last_coin_flip = None
         pos_title = str(spec.get("name") or "Custom Board Position")
         self.event_log = [
             {
@@ -1138,15 +1342,20 @@ class WebMatchManager:
 
         d1_name = str(payload.get("deck1_name", "Player 1"))
         d2_name = str(payload.get("deck2_name", "Player 2"))
-        p_key = "dragapult_ex_las_vegas" if "dragapult" in d1_name.lower() else "mega_lucario_hariyama_las_vegas"
-        o_key = "dragapult_ex_las_vegas" if "dragapult" in d2_name.lower() else "mega_lucario_hariyama_las_vegas"
-        _, d1_counts = load_config_deck_lines(p_key)
-        _, d2_counts = load_config_deck_lines(o_key)
+        p_key = resolve_deck_key_from_name(d1_name)
+        o_key = resolve_deck_key_from_name(d2_name, fallback="dragapult_ex_las_vegas")
+        d1_counts = _counts_from_deck_lines(session.deck1_lines)
+        d2_counts = _counts_from_deck_lines(session.deck2_lines)
+        if not d1_counts:
+            _, d1_counts = load_config_deck_lines(p_key)
+        if not d2_counts:
+            _, d2_counts = load_config_deck_lines(o_key)
 
         self.player_deck_key = p_key
         self.opp_deck_key = o_key
         self.player_counts = d1_counts
         self.opp_counts = d2_counts
+        self.opp_archetype_label = PLAYABLE_DECKS.get(o_key, {}).get("archetype", d2_name)
         self.mode = mode
         self.ai_level = ai_level
         self.bo3 = False
@@ -1168,6 +1377,7 @@ class WebMatchManager:
         self.last_coach_note = None
         self.pre_move_advice = None
         self.last_played_trainer = None
+        self.last_coin_flip = None
         self.event_log = [
             {
                 "actor": "SYS",

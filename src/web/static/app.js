@@ -385,6 +385,30 @@ function renderEmptyBoard() {
   document.getElementById("yourPrizesZone").innerHTML = renderPrizeStack(6, false);
 }
 
+function syncCustomDeckDropdowns(customDecks) {
+  ["selPlayerDeck", "selOppDeck"].forEach((selId) => {
+    const sel = document.getElementById(selId);
+    if (!sel) return;
+    const prevVal = sel.value;
+    const existingGroup = sel.querySelector('optgroup[data-custom-decks="1"]');
+    if (existingGroup) existingGroup.remove();
+    if (!customDecks || !customDecks.length) return;
+    const grp = document.createElement("optgroup");
+    grp.label = "Custom Imported Decks";
+    grp.setAttribute("data-custom-decks", "1");
+    customDecks.forEach((d) => {
+      const opt = document.createElement("option");
+      opt.value = d.key;
+      opt.textContent = d.label;
+      grp.appendChild(opt);
+    });
+    sel.appendChild(grp);
+    if (prevVal && Array.from(sel.options).some((o) => o.value === prevVal)) {
+      sel.value = prevVal;
+    }
+  });
+}
+
 function renderState(st) {
   currentState = st;
   inspectCardsRegistry = [];
@@ -396,36 +420,22 @@ function renderState(st) {
         ? "Cached card images: " + st.meta.cached_images
         : "Using offline card tiles";
   }
+  if (st.meta && Array.isArray(st.meta.custom_decks)) {
+    syncCustomDeckDropdowns(st.meta.custom_decks);
+  }
 
   if (!st.active) {
-    const chkDeck = document.getElementById("chkShowFullDeck");
-  if (chkDeck) chkDeck.addEventListener("change", renderVisualPickerGrid);
-  const inpFilt = document.getElementById("inpPickerFilter");
-  if (inpFilt) inpFilt.addEventListener("input", renderVisualPickerGrid);
-  const btnConf = document.getElementById("btnPickerConfirm");
-  if (btnConf) btnConf.addEventListener("click", confirmVisualPicker);
-  const btnDec = document.getElementById("btnPickerDecline");
-  if (btnDec) btnDec.addEventListener("click", declineVisualPicker);
-  const btnCloseCoin = document.getElementById("btnCloseCoin");
-  if (btnCloseCoin) btnCloseCoin.addEventListener("click", () => { document.getElementById("coinFlipModal").classList.remove("open"); });
-  const btnClosePm = document.getElementById("btnClosePokeMenu");
-  if (btnClosePm) btnClosePm.addEventListener("click", closePokeMenu);
-  const pmEl = document.getElementById("pokeMenuModal");
-  if (pmEl) pmEl.addEventListener("click", (e) => { if (e.target === pmEl) closePokeMenu(); });
-
-  const ybEl = document.getElementById("yourBench");
-  if (ybEl) { ybEl.addEventListener("dragover", onCardDragOver); ybEl.addEventListener("drop", onBenchDrop); }
-  const tzEl = document.getElementById("trainerZone");
-  if (tzEl) { tzEl.addEventListener("dragover", onCardDragOver); tzEl.addEventListener("drop", onTrainerZoneDrop); }
-  const stEl = document.getElementById("stadiumSlot");
-  if (stEl) { stEl.addEventListener("dragover", onCardDragOver); stEl.addEventListener("drop", onStadiumDrop); }
-
-  renderEmptyBoard();
+    renderEmptyBoard();
     return;
   }
 
   const pills = [];
   pills.push(`<span class="pill ${st.mode}">${st.mode.toUpperCase()}</span>`);
+  if (st.going_first === "you") {
+    pills.push(`<span class="pill" style="border-color:#22c55e;color:#86efac;">YOU GO FIRST</span>`);
+  } else if (st.going_first === "opponent") {
+    pills.push(`<span class="pill" style="border-color:#f59e0b;color:#fde68a;">YOU GO SECOND</span>`);
+  }
   pills.push(`<span class="pill">Turn ${st.turn_number}</span>`);
   pills.push(`<span class="pill clock">${escapeHtml(st.clock.formatted)}</span>`);
   if (st.bo3) {
@@ -573,7 +583,10 @@ function renderState(st) {
     .join("");
   logEl.scrollTop = logEl.scrollHeight;
   if (st.last_coin_flip) {
-    const cKey = st.last_coin_flip.turn + "|" + st.last_coin_flip.text;
+    const cKey =
+      st.last_coin_flip.id !== undefined && st.last_coin_flip.id !== null
+        ? String(st.last_coin_flip.id)
+        : st.last_coin_flip.turn + "|" + st.last_coin_flip.text;
     if (cKey !== lastShownCoinTurnKey) {
       lastShownCoinTurnKey = cKey;
       showCoinFlipModal(st.last_coin_flip);
@@ -778,8 +791,41 @@ async function initApp() {
       closeCardInspector();
       const dm = document.getElementById("discardModal");
       if (dm) dm.classList.remove("open");
+      const cm = document.getElementById("coinFlipModal");
+      if (cm) cm.classList.remove("open");
     }
   });
+  const chkDeck = document.getElementById("chkShowFullDeck");
+  if (chkDeck) chkDeck.addEventListener("change", renderVisualPickerGrid);
+  const inpFilt = document.getElementById("inpPickerFilter");
+  if (inpFilt) inpFilt.addEventListener("input", renderVisualPickerGrid);
+  const btnConf = document.getElementById("btnPickerConfirm");
+  if (btnConf) btnConf.addEventListener("click", confirmVisualPicker);
+  const btnDec = document.getElementById("btnPickerDecline");
+  if (btnDec) btnDec.addEventListener("click", declineVisualPicker);
+  const btnCloseCoin = document.getElementById("btnCloseCoin");
+  if (btnCloseCoin) {
+    btnCloseCoin.addEventListener("click", () => {
+      document.getElementById("coinFlipModal").classList.remove("open");
+    });
+  }
+  const coinModalEl = document.getElementById("coinFlipModal");
+  if (coinModalEl) {
+    coinModalEl.addEventListener("click", (e) => {
+      if (e.target === coinModalEl) coinModalEl.classList.remove("open");
+    });
+  }
+  const btnClosePm = document.getElementById("btnClosePokeMenu");
+  if (btnClosePm) btnClosePm.addEventListener("click", closePokeMenu);
+  const pmEl = document.getElementById("pokeMenuModal");
+  if (pmEl) pmEl.addEventListener("click", (e) => { if (e.target === pmEl) closePokeMenu(); });
+
+  const ybEl = document.getElementById("yourBench");
+  if (ybEl) { ybEl.addEventListener("dragover", onCardDragOver); ybEl.addEventListener("drop", onBenchDrop); }
+  const tzEl = document.getElementById("trainerZone");
+  if (tzEl) { tzEl.addEventListener("dragover", onCardDragOver); tzEl.addEventListener("drop", onTrainerZoneDrop); }
+  const stEl = document.getElementById("stadiumSlot");
+  if (stEl) { stEl.addEventListener("dragover", onCardDragOver); stEl.addEventListener("drop", onStadiumDrop); }
   const copyBtn = document.getElementById("btnCopyLog");
   if (copyBtn) {
     copyBtn.addEventListener("click", async () => {

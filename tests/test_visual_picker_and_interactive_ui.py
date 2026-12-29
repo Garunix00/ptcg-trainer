@@ -22,6 +22,10 @@ def test_visual_card_picker_and_interactive_payload_on_setup_and_turn() -> None:
     assert st["self"]["bench_size"] == 5
     assert st["opponent"]["bench_size"] == 5
 
+    # If human won the opening coin flip, pick Go First before Active setup
+    if st.get("turn_order_choosing"):
+        st = api_match_action(ActionRequest(action_index=st["legal_actions"][0]["index"]))
+
     # Opening Active setup should surface card_picker with card images!
     picker = st["card_picker"]
     assert picker is not None

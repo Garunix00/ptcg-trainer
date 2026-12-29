@@ -19,15 +19,26 @@ def test_setup_allows_choosing_active_and_bench_pokemon() -> None:
     chosen_seed = None
     for s in range(100, 140):
         sess = EngineSession(d1, d2, seed=s, mode="coaching")
+        # Step 0: opening coin-flip winner chooses Go First / Go Second
+        sess.step_index(0)
         if len(sess.available_actions) >= 2:
             chosen_seed = s
             break
     assert chosen_seed is not None
 
     sess = EngineSession(d1, d2, seed=chosen_seed, mode="coaching")
-    # 1. Opening prompt is Active setup
+    # 0. Opening prompt is Turn-Order choice (Go First vs Go Second)
+    assert sess.last_info.get("is_choosing_card") is True
+    order_labels = [sess.describe_action(a) for a in sess.available_actions]
+    assert any(lb.startswith("Go First") for lb in order_labels)
+    assert any(lb.startswith("Go Second") for lb in order_labels)
+    sess.step_index(0)
+
+    # 1. Next prompt is Active setup (showing Going FIRST / Going SECOND)
     assert sess.last_info.get("is_choosing_card") is True
     assert "Active (Setup):" in sess.describe_action(sess.available_actions[0])
+    tips_act = str(getattr(sess.last_info.get("prompt"), "tips", "") or "")
+    assert "Going FIRST" in tips_act or "Going SECOND" in tips_act
     sess.step_index(0)
 
     # 2. Next prompt for P1 is Bench setup!
@@ -68,7 +79,7 @@ def test_web_ui_setup_flow_and_stage4_card_art() -> None:
     assert resolve_card_image_url("Cynthia's Garchomp ex", "DRI", "104") is not None
     assert resolve_card_image_url("Crustle", "DRI", "12") is not None
 
-    # Verify UI starts at Active setup -> Bench setup cleanly
+    # Verify UI starts with pre-setup coin flip -> Active setup -> Bench setup cleanly
     st = api_new_match(
         NewMatchRequest(
             player_deck="basic_box",
@@ -79,6 +90,11 @@ def test_web_ui_setup_flow_and_stage4_card_art() -> None:
         )
     )
     assert st["active"] is True
+    assert st["last_coin_flip"] is not None
+    if st.get("turn_order_choosing"):
+        assert st["self"]["hand"] == []
+        assert any(a["label"].startswith("Go First") for a in st["legal_actions"])
+        st = api_match_action(ActionRequest(action_index=st["legal_actions"][0]["index"]))
     assert any(a["label"].startswith("Active (Setup):") for a in st["legal_actions"])
     # Pick Active
     st2 = api_match_action(ActionRequest(action_index=st["legal_actions"][0]["index"]))
