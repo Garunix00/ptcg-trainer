@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PTCG Trainer - Local Playmat & Live Coach</title>
-  <link rel="stylesheet" href="/static/styles.css?v=6" />
+  <link rel="stylesheet" href="/static/styles.css?v=7" />
 </head>
 <body>
   <header class="topbar">
@@ -232,6 +232,17 @@
     </aside>
   </main>
 
+
+  <div id="cardInspectModal" class="modal-backdrop">
+    <div class="modal-card inspect-modal-card">
+      <div class="panel-header">
+        <span id="inspectModalTitle">Card Inspector</span>
+        <button id="btnCloseInspect">Close (Esc)</button>
+      </div>
+      <div id="inspectModalBody" class="inspect-layout"></div>
+    </div>
+  </div>
+
   <div id="discardModal" class="modal-backdrop">
     <div class="modal-card">
       <div class="panel-header">
@@ -248,6 +259,6 @@
       if (el) { el.style.color = '#fca5a5'; el.textContent = 'JS Error: ' + e.message + ' @ line ' + e.lineno + ':' + e.colno; }
     });
   </script>
-  <script src="/static/app.js?v=6" onerror="var el=document.getElementById('uiMsg'); if(el){el.style.color='#fca5a5'; el.textContent='Failed to load /static/app.js';}"></script>
+  <script src="/static/app.js?v=7" onerror="var el=document.getElementById('uiMsg'); if(el){el.style.color='#fca5a5'; el.textContent='Failed to load /static/app.js';}"></script>
 </body>
 </html>

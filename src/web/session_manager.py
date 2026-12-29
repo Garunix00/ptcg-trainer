@@ -210,6 +210,8 @@ def _enrich_pokemon(mon: dict[str, Any]) -> dict[str, Any]:
         "energy": list(mon.get("energy", [])),
         "tool": list(mon.get("tool", [])),
         "evolved": list(mon.get("evolved", [])),
+        "conditions": list(mon.get("conditions", [])),
+        "retreat_locked": bool(mon.get("retreat_locked", False)),
         "image_url": resolve_card_image_url(
             str(mon.get("name", "")),
             str(mon.get("set_name", "")),
@@ -953,3 +955,107 @@ class WebMatchManager:
 
         self._auto_advance_ai()
         return self.build_state_payload()
+
+
+def get_card_details(name: str = "", set_code: str = "", number: str = "") -> dict[str, Any]:
+    """Lookup printed card text, attacks, abilities, and art URL from the engine registry."""
+    from ptcg.core.card import PokemonCard
+    from ptcg.core.card_registry import registry
+    from src.cards.plugin_loader import register_trainer_cards
+    from src.cards.registry_bridge import normalize_engine_id
+
+    register_trainer_cards()
+    sc = (set_code or "").strip().upper()
+    num = (number or "").strip()
+    low_name = (name or "").strip().lower()
+
+    cls = None
+    if sc and num:
+        norm_id = normalize_engine_id(sc, num)
+        cls = registry._cards.get(norm_id)
+    if cls is None and low_name:
+        # Fallback: match by card name in registry metadata
+        for cid, meta in registry._meta.items():
+            mname = str(getattr(meta, "name", "")).strip().lower()
+            if mname == low_name or (
+                low_name.startswith("basic ") and mname == low_name.removeprefix("basic ").strip()
+            ):
+                cls = registry._cards.get(cid)
+                if cls is not None:
+                    break
+
+    image_url = resolve_card_image_url(name, sc, num)
+    if cls is None:
+        return {
+            "found": False,
+            "name": name or "Card",
+            "set_name": sc,
+            "number": num,
+            "supertype": "CARD",
+            "text": "Card details unavailable in local registry.",
+            "abilities": [],
+            "attacks": [],
+            "image_url": image_url,
+        }
+
+    inst = cls()
+    inst_sc = str(getattr(inst, "set_name", sc) or sc)
+    inst_num = str(getattr(inst, "number", num) or num)
+    if image_url is None:
+        image_url = resolve_card_image_url(inst.name, inst_sc, inst_num)
+
+    def _enum_name(v: Any) -> str:
+        return getattr(v, "name", str(v))
+
+    abilities = []
+    for ab in getattr(inst, "ability", []) or []:
+        ab_name = str(getattr(ab, "name", "") or "").strip()
+        ab_text = str(getattr(ab, "text", "") or "").strip()
+        if ab_name or ab_text:
+            abilities.append(
+                {
+                    "name": ab_name or "Ability",
+                    "type": _enum_name(getattr(ab, "abilityType", "Ability")),
+                    "text": ab_text,
+                }
+            )
+
+    attacks = []
+    for atk in getattr(inst, "attacks", []) or []:
+        attacks.append(
+            {
+                "name": str(getattr(atk, "name", "Attack")),
+                "damage": int(getattr(atk, "damage", 0) or 0),
+                "cost": [_enum_name(c) for c in (getattr(atk, "cost", []) or [])],
+                "text": str(getattr(atk, "text", "") or ""),
+            }
+        )
+
+    out: dict[str, Any] = {
+        "found": True,
+        "id": str(getattr(inst, "id", f"{inst_sc}-{inst_num}")),
+        "name": str(getattr(inst, "name", name)),
+        "set_name": sc or inst_sc,
+        "number": num or inst_num,
+        "supertype": _enum_name(getattr(inst, "superType", "CARD")),
+        "card_type": _enum_name(getattr(inst, "cardType", "NONE")),
+        "trainer_type": _enum_name(getattr(inst, "trainerType", "")) if getattr(inst, "trainerType", None) else None,
+        "energy_type": _enum_name(getattr(inst, "energyType", "")) if getattr(inst, "energyType", None) else None,
+        "text": str(getattr(inst, "text", "") or ""),
+        "abilities": abilities,
+        "attacks": attacks,
+        "image_url": image_url,
+    }
+    if isinstance(inst, PokemonCard):
+        out.update(
+            {
+                "hp": int(getattr(inst, "hp", 0) or 0),
+                "stage": _enum_name(getattr(inst, "stage", "BASIC")),
+                "prizes": int(getattr(inst, "prize", 1) or 1),
+                "weakness": [_enum_name(w) for w in (getattr(inst, "weakness", []) or [])],
+                "resistance": [_enum_name(r) for r in (getattr(inst, "resistance", []) or [])],
+                "retreat_cost": len(getattr(inst, "retreat", []) or []),
+                "evolve_from": list(getattr(inst, "evolveFrom", []) or []),
+            }
+        )
+    return out

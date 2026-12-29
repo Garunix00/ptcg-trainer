@@ -223,11 +223,29 @@ class EngineSession:
         obs["self"]["fighting_damage_bonus"] = int(getattr(viewer, "fighting_damage_bonus", 0))
         obs["opponent"]["fighting_damage_bonus"] = int(getattr(opp, "fighting_damage_bonus", 0))
 
-        # Attach live public max_hp (reflects Gravity Mountain, Hero's Cape, etc.)
+        # Attach live public max_hp, Special Conditions, and retreat lock status
+        from ptcg.core.enums import SpecialCondition
+
+        cur_turn_num = int(getattr(state, "turn_number", 0))
         for side_dict, player_obj in ((obs["self"], viewer), (obs["opponent"], opp)):
             for zone_key, live_list in (("active", player_obj.active), ("bench", player_obj.bench)):
                 for mon_dict, live_mon in zip(side_dict.get(zone_key, []), live_list):
                     mon_dict["max_hp"] = int(getattr(live_mon, "max_hp", type(live_mon)().hp))
+                    conds: list[str] = []
+                    sc_set = getattr(live_mon, "specialConditions", set()) or set()
+                    if getattr(live_mon, "_is_poisoned", False) or SpecialCondition.POISONED in sc_set:
+                        conds.append("POISONED")
+                    for sc in sc_set:
+                        cname = getattr(sc, "name", str(sc)).upper()
+                        if cname not in conds:
+                            conds.append(cname)
+                    mon_dict["conditions"] = conds
+                    lock_turn = getattr(live_mon, "_retreat_locked_turn", None)
+                    mon_dict["retreat_locked"] = bool(
+                        zone_key == "active"
+                        and lock_turn is not None
+                        and lock_turn >= cur_turn_num
+                    )
         return obs
 
     def _effective_attack_preview(self, action: Any) -> tuple[int, int, list[str]]:
@@ -243,15 +261,63 @@ class EngineSession:
         opp_player = state.player2 if actor_player is state.player1 else state.player1
         mods: list[str] = []
 
+        import ptcg.utils.utils as ptcg_utils
+        from ptcg.core.enums import PokemonType, SpecialCondition, Stage
+        from src.cards.engine_cards.stage4_batch4 import has_rule_box
+
         pre_wr = base_dmg
-        bonus = int(getattr(actor_player, "fighting_damage_bonus", 0))
-        if (
-            bonus > 0
-            and getattr(src, "cardType", None) == CardType.FIGHTING
-            and tgt in opp_player.active
-        ):
-            pre_wr += bonus
-            mods.append(f"+{bonus} Premium Power Pro")
+        if tgt in opp_player.active:
+            bonus = int(getattr(actor_player, "fighting_damage_bonus", 0))
+            if bonus > 0 and getattr(src, "cardType", None) == CardType.FIGHTING:
+                pre_wr += bonus
+                mods.append(f"+{bonus} Premium Power Pro")
+
+            ex_bonus = int(getattr(actor_player, "ex_damage_bonus", 0))
+            if ex_bonus > 0 and getattr(tgt, "pokemonType", None) == PokemonType.EX:
+                pre_wr += ex_bonus
+                mods.append(f"+{ex_bonus} vs ex")
+
+            nrb_bonus = int(getattr(actor_player, "non_rulebox_damage_bonus", 0))
+            if nrb_bonus > 0 and not has_rule_box(src):
+                pre_wr += nrb_bonus
+                mods.append(f"+{nrb_bonus} Gladion")
+
+            is_poisoned = bool(
+                getattr(src, "_is_poisoned", False)
+                or any(
+                    getattr(c, "name", "") == "POISONED"
+                    for c in getattr(src, "specialConditions", set())
+                )
+            )
+            if is_poisoned and not ptcg_utils.is_tools_suppressed(state):
+                for att in getattr(src, "attachment", []):
+                    pb = int(getattr(att, "poison_damage_bonus", 0))
+                    if pb > 0:
+                        pre_wr += pb
+                        mods.append(f"+{pb} Binding Mochi")
+
+            if (
+                not has_rule_box(src)
+                and getattr(tgt, "pokemonType", None) == PokemonType.EX
+                and not ptcg_utils.is_tools_suppressed(state)
+            ):
+                for att in getattr(src, "attachment", []):
+                    bb = int(getattr(att, "brave_bangle_bonus", 0))
+                    if bb > 0:
+                        pre_wr += bb
+                        mods.append(f"+{bb} Brave Bangle")
+
+            board = list(actor_player.active) + list(actor_player.bench)
+            if str(getattr(src, "name", "")).startswith("Cynthia's "):
+                rb = sum(int(getattr(m, "cynthia_damage_buff", 0)) for m in board)
+                if rb > 0:
+                    pre_wr += rb
+                    mods.append(f"+{rb} Roserade")
+            if getattr(src, "cardType", None) == CardType.FIRE and getattr(src, "stage", Stage.BASIC) != Stage.BASIC:
+                vb = sum(int(getattr(m, "fire_evo_damage_buff", 0)) for m in board)
+                if vb > 0:
+                    pre_wr += vb
+                    mods.append(f"+{vb} Victini")
 
         final_dmg = pre_wr
         atk_name = getattr(atk, "name", "")

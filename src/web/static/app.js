@@ -1,6 +1,8 @@
 let currentState = null;
 let lastPromptTs = Date.now();
 let busy = false;
+let inspectCardsRegistry = [];
+function registerInspectCard(obj) { inspectCardsRegistry.push(obj); return inspectCardsRegistry.length - 1; }
 
 function setUiMsg(msg, isError) {
   const el = document.getElementById("uiMsg");
@@ -63,9 +65,20 @@ function renderPokemonCard(mon, role, benchSlot) {
     .join("");
   const slotTag = benchSlot ? `<span class="slot-badge">#${benchSlot}</span>` : "";
   const dmgBadge = mon.damage > 0 ? `<span class="dmg-counter-badge">${mon.damage}</span>` : "";
+  const statusPills = [];
+  (mon.conditions || []).forEach((c) => {
+    const low = String(c).toLowerCase();
+    const cls = low.includes("poison") ? "status-poisoned" : "status-asleep";
+    statusPills.push(`<span class="status-badge ${cls}">${escapeHtml(c)}</span>`);
+  });
+  if (mon.retreat_locked) {
+    statusPills.push(`<span class="status-badge status-retreat">NO RETREAT</span>`);
+  }
+  const statusRow = statusPills.length ? `<div class="status-row">${statusPills.join("")}</div>` : "";
+  const inspectId = registerInspectCard({ kind: "pokemon", card: mon });
 
   return `
-    <div class="poke-card ${roleClass} ${prizeClass}">
+    <div class="poke-card ${roleClass} ${prizeClass}" onclick="openCardInspector(${inspectId})" title="Click to inspect ${escapeHtml(mon.name)}">
       ${slotTag}
       ${dmgBadge}
       ${imgHtml}
@@ -73,6 +86,7 @@ function renderPokemonCard(mon, role, benchSlot) {
         <div class="poke-name">${escapeHtml(mon.name)}</div>
         <span class="prize-tag ${prizeTagClass}">${mon.prizes}P</span>
       </div>
+      ${statusRow}
       <div class="hp-bar-wrap"><div class="hp-bar-fill ${hpClass}" style="width:${pct}%"></div></div>
       <div class="hp-text"><span>${mon.hp}/${mon.max_hp} HP</span><span>${mon.damage > 0 ? "-" + mon.damage : "Full"}</span></div>
       <div class="badge-row">${energyHtml}${toolHtml}</div>
@@ -130,12 +144,145 @@ function renderHandCard(card) {
   const imgHtml = card.image_url
     ? `<img src="${escapeHtml(card.image_url)}" alt="${escapeHtml(card.name)}" />`
     : "";
+  const inspectId = registerInspectCard({ kind: "card", card: card });
   return `
-    <div class="hand-card">
+    <div class="hand-card" onclick="openCardInspector(${inspectId})" title="Click to inspect ${escapeHtml(card.name)}">
       ${imgHtml}
       <div><b>${escapeHtml(card.name)}</b></div>
     </div>
   `;
+}
+
+
+function closeCardInspector() {
+  const m = document.getElementById("cardInspectModal");
+  if (m) m.classList.remove("open");
+}
+
+async function openCardInspector(inspectId) {
+  const entry = inspectCardsRegistry[inspectId];
+  if (!entry || !entry.card) return;
+  const c = entry.card;
+  const modal = document.getElementById("cardInspectModal");
+  const titleEl = document.getElementById("inspectModalTitle");
+  const bodyEl = document.getElementById("inspectModalBody");
+  if (!modal || !titleEl || !bodyEl) return;
+
+  titleEl.textContent = c.name + (c.set_name ? ` (${c.set_name} ${c.number || ""})` : "");
+  const initialImg = c.image_url
+    ? `<img src="${escapeHtml(c.image_url)}" alt="${escapeHtml(c.name)}" />`
+    : `<div style="color:#64748b;padding:40px 12px;text-align:center;">No cached art</div>`;
+  bodyEl.innerHTML = `
+    <div class="inspect-art-wrap">${initialImg}</div>
+    <div class="inspect-info"><div style="color:#94a3b8;">Loading card details...</div></div>
+  `;
+  modal.classList.add("open");
+
+  try {
+    const q = new URLSearchParams({
+      name: c.name || "",
+      set_code: c.set_name || "",
+      number: c.number || "",
+    });
+    const info = await (await fetch("/api/card/info?" + q.toString())).json();
+    const artUrl = info.image_url || c.image_url;
+    const artHtml = artUrl
+      ? `<img src="${escapeHtml(artUrl)}" alt="${escapeHtml(info.name || c.name)}" />`
+      : `<div style="color:#64748b;padding:40px 12px;text-align:center;">No cached art</div>`;
+
+    const metaPills = [];
+    if (info.supertype) metaPills.push(`<span class="pill">${escapeHtml(info.supertype)}</span>`);
+    if (info.stage) metaPills.push(`<span class="pill">${escapeHtml(info.stage)}</span>`);
+    if (info.card_type && info.card_type !== "NONE") metaPills.push(`<span class="pill">${escapeHtml(info.card_type)}</span>`);
+    if (info.hp) metaPills.push(`<span class="pill">Printed HP: ${info.hp}</span>`);
+    if (info.prizes) metaPills.push(`<span class="pill">${info.prizes} Prize(s)</span>`);
+    if (info.id) metaPills.push(`<span class="pill">${escapeHtml(info.id)}</span>`);
+
+    let sections = "";
+    if (entry.kind === "pokemon") {
+      const conds = (c.conditions || []).slice();
+      if (c.retreat_locked) conds.push("NO RETREAT");
+      const statusTxt = conds.length ? conds.join(", ") : "None";
+      const eTxt = (c.energy || []).length ? c.energy.join(", ") : "None";
+      const tTxt = (c.tool || []).length ? c.tool.join(", ") : "None";
+      sections += `
+        <div class="inspect-section">
+          <div class="inspect-section-title">Live Board Status</div>
+          <div class="inspect-text">HP: <b>${c.hp}/${c.max_hp}</b> (${c.damage > 0 ? c.damage + " damage" : "Full HP"})
+Status: <b>${escapeHtml(statusTxt)}</b>
+Energy: ${escapeHtml(eTxt)}
+Tools: ${escapeHtml(tTxt)}</div>
+        </div>
+      `;
+    }
+
+    if (info.abilities && info.abilities.length) {
+      sections += info.abilities
+        .map(
+          (ab) => `
+          <div class="inspect-section">
+            <div class="inspect-section-title">Ability \u00b7 ${escapeHtml(ab.name)}</div>
+            <div class="inspect-text">${escapeHtml(ab.text || "")}</div>
+          </div>`
+        )
+        .join("");
+    }
+
+    if (info.attacks && info.attacks.length) {
+      sections += info.attacks
+        .map((atk) => {
+          const costHtml = (atk.cost || [])
+            .map((e) => `<span class="energy-pip ${energyClass(e)}">${escapeHtml(e.slice(0, 3))}</span>`)
+            .join(" ");
+          const dmgStr = atk.damage ? `${atk.damage}` : "";
+          return `
+            <div class="inspect-section">
+              <div class="inspect-section-title">Attack</div>
+              <div class="inspect-atk-head">
+                <span>${costHtml || "<span class='pill'>0 Cost</span>"} ${escapeHtml(atk.name)}</span>
+                <span style="color:#f97316;">${escapeHtml(dmgStr)}</span>
+              </div>
+              ${atk.text ? `<div class="inspect-text">${escapeHtml(atk.text)}</div>` : ""}
+            </div>`;
+        })
+        .join("");
+    }
+
+    if (info.text) {
+      sections += `
+        <div class="inspect-section">
+          <div class="inspect-section-title">Card Text</div>
+          <div class="inspect-text">${escapeHtml(info.text)}</div>
+        </div>
+      `;
+    }
+
+    if (info.supertype === "POKEMON") {
+      const wk = (info.weakness || []).join(", ") || "None";
+      const rs = (info.resistance || []).join(", ") || "None";
+      const ret = typeof info.retreat_cost === "number" ? info.retreat_cost : "?";
+      const ev = (info.evolve_from || []).length ? ` \u00b7 Evolves from: ${info.evolve_from.join(", ")}` : "";
+      sections += `
+        <div class="inspect-section">
+          <div class="inspect-section-title">Stats</div>
+          <div class="inspect-text">Weakness: ${escapeHtml(wk)} \u00b7 Resistance: ${escapeHtml(rs)} \u00b7 Retreat: ${ret}${escapeHtml(ev)}</div>
+        </div>
+      `;
+    }
+
+    bodyEl.innerHTML = `
+      <div class="inspect-art-wrap">${artHtml}</div>
+      <div class="inspect-info">
+        <div class="inspect-meta-pills">${metaPills.join("")}</div>
+        ${sections}
+      </div>
+    `;
+  } catch (err) {
+    bodyEl.innerHTML = `
+      <div class="inspect-art-wrap">${initialImg}</div>
+      <div class="inspect-info"><div style="color:#fca5a5;">Could not load details: ${escapeHtml(err.message)}</div></div>
+    `;
+  }
 }
 
 function openDiscardModal(title, cards) {
@@ -160,6 +307,7 @@ function renderEmptyBoard() {
 
 function renderState(st) {
   currentState = st;
+  inspectCardsRegistry = [];
   lastPromptTs = Date.now();
 
   if (st.meta && typeof st.meta.cached_images === "number") {
@@ -223,12 +371,17 @@ function renderState(st) {
   const stadSlot = document.getElementById("stadiumSlot");
   if (st.stadium && st.stadium.length) {
     const stad = st.stadium[0];
+    const sId = registerInspectCard({ kind: "card", card: stad });
     stadSlot.className = "table-card-slot filled";
+    stadSlot.onclick = () => openCardInspector(sId);
+    stadSlot.title = "Click to inspect " + stad.name;
     stadSlot.innerHTML =
       (stad.image_url ? `<img src="${escapeHtml(stad.image_url)}" alt="${escapeHtml(stad.name)}" />` : "") +
       `<div class="table-card-name">${escapeHtml(stad.name)}</div>`;
   } else {
     stadSlot.className = "table-card-slot";
+    stadSlot.onclick = null;
+    stadSlot.title = "";
     stadSlot.innerHTML = `<span style="color:#64748b;font-size:11px;">No Stadium</span>`;
   }
 
@@ -236,13 +389,18 @@ function renderState(st) {
   const trZone = document.getElementById("trainerZone");
   const lastTr = st.last_played_trainer;
   if (lastTr) {
+    const tId = registerInspectCard({ kind: "card", card: lastTr });
     trZone.className = "table-card-slot trainer-filled";
+    trZone.onclick = () => openCardInspector(tId);
+    trZone.title = "Click to inspect " + lastTr.name;
     trZone.innerHTML =
       (lastTr.image_url ? `<img src="${escapeHtml(lastTr.image_url)}" alt="${escapeHtml(lastTr.name)}" />` : "") +
       `<div class="table-card-name">${escapeHtml(lastTr.name)}</div>` +
       `<div class="table-card-sub">${escapeHtml(lastTr.actor)} \u00b7 ${escapeHtml(lastTr.kind)} (T${lastTr.turn})</div>`;
   } else {
     trZone.className = "table-card-slot";
+    trZone.onclick = null;
+    trZone.title = "";
     trZone.innerHTML = `<span style="color:#64748b;font-size:11px;">Items \x26 Supporters</span>`;
   }
 
@@ -486,6 +644,21 @@ async function initApp() {
   });
   document.getElementById("btnCloseModal").addEventListener("click", () => {
     document.getElementById("discardModal").classList.remove("open");
+  });
+  const btnCloseInspect = document.getElementById("btnCloseInspect");
+  if (btnCloseInspect) btnCloseInspect.addEventListener("click", closeCardInspector);
+  const inspectModalEl = document.getElementById("cardInspectModal");
+  if (inspectModalEl) {
+    inspectModalEl.addEventListener("click", (e) => {
+      if (e.target === inspectModalEl) closeCardInspector();
+    });
+  }
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      closeCardInspector();
+      const dm = document.getElementById("discardModal");
+      if (dm) dm.classList.remove("open");
+    }
   });
   const copyBtn = document.getElementById("btnCopyLog");
   if (copyBtn) {

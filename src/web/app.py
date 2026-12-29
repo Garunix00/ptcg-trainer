@@ -40,7 +40,7 @@ from src.deck_io.storage import (
 )
 from src.deck_io.formats import check_deck_text_for_format, list_formats, load_format_meta
 from src.engine_adapter.position_builder import get_editor_catalog
-from src.web.session_manager import WebMatchManager
+from src.web.session_manager import WebMatchManager, get_card_details
 
 app = FastAPI(title="PTCG Trainer Local UI")
 
@@ -251,6 +251,11 @@ def tools_page() -> str:
 @app.get("/api/meta")
 def api_meta() -> dict[str, Any]:
     return match_manager.get_meta()
+
+
+@app.get("/api/card/info")
+def api_card_info(name: str = "", set_code: str = "", number: str = "") -> dict[str, Any]:
+    return get_card_details(name=name, set_code=set_code, number=number)
 
 
 @app.get("/api/match/state")

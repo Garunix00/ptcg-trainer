@@ -40,6 +40,12 @@ def _clear_active_only_effects(pokemon: object) -> None:
         pokemon._locked_attack_turn = None
     if hasattr(pokemon, "_all_attacks_locked_turn"):
         pokemon._all_attacks_locked_turn = None
+    if hasattr(pokemon, "_retreat_locked_turn"):
+        pokemon._retreat_locked_turn = None
+    if hasattr(pokemon, "_is_poisoned"):
+        pokemon._is_poisoned = False
+    if hasattr(pokemon, "specialConditions") and isinstance(pokemon.specialConditions, set):
+        pokemon.specialConditions.clear()
 
 
 def _install_engine_hooks() -> None:
@@ -178,20 +184,31 @@ def _install_engine_hooks() -> None:
             # (normal evolution stays blocked by self.firstTurn and pokemon.firstTurnPlayed).
             from ptcg.core.card import SupporterCard
 
-            existing = set(actions)
+            def _t1_key(a):
+                return (
+                    type(a),
+                    id(getattr(a, "source", None)),
+                    getattr(getattr(a, "attack", None), "name", None),
+                    id(getattr(a, "target", None)),
+                )
+
+            existing_keys = {_t1_key(a) for a in actions}
             extra_t1 = []
             if not self.supporterPlayedTurn:
                 for card in self.hand:
                     if isinstance(card, SupporterCard):
                         for act in card.get_actions(state):
-                            if act not in existing:
+                            k = _t1_key(act)
+                            if k not in existing_keys:
                                 extra_t1.append(act)
-                                existing.add(act)
+                                existing_keys.add(k)
             for card in self.active:
                 for act in card.get_actions(state):
-                    if isinstance(act, AttackAction) and act not in existing:
-                        extra_t1.append(act)
-                        existing.add(act)
+                    if isinstance(act, AttackAction):
+                        k = _t1_key(act)
+                        if k not in existing_keys:
+                            extra_t1.append(act)
+                            existing_keys.add(k)
             if extra_t1:
                 if actions and type(actions[-1]).__name__ == "PassTurn":
                     actions = actions[:-1] + extra_t1 + [actions[-1]]
@@ -935,6 +952,147 @@ def _install_engine_hooks() -> None:
         self._log_game_start()
 
     PokemonTCG._run_start_stage = wrapped_run_start_stage
+
+    # Playtest fixes: Universal Retreat Lock (Sob, Clutch, Bind Down, Shadow Bind) + Pokemon Checkup (Poison & Sleep)
+    from ptcg.core.action import RetreatAction
+    from ptcg.core.enums import Coin, SpecialCondition
+    from ptcg.core.exceptions import GameTermination
+    from src.cards.engine_cards.stage4_batch5 import is_damage_counters_blocked
+
+    prev_reduce_atk_pt = ptcg_reducer.reduce_attack_action
+    prev_next_turn_pt = ptcg_utils.next_turn
+    prev_player_actions_pt = Player.get_actions
+
+    def _is_mon_poisoned(mon) -> bool:
+        return bool(
+            getattr(mon, "_is_poisoned", False)
+            or SpecialCondition.POISONED in getattr(mon, "specialConditions", set())
+        )
+
+    def _is_mon_asleep(mon) -> bool:
+        return SpecialCondition.ASLEEP in getattr(mon, "specialConditions", set())
+
+    def _apply_checkup_ko(mon, owner, opp, state) -> None:
+        was_active = mon in owner.active
+        ptcg_utils.discard_pokemon(owner, mon)
+        state.auto_events.append(f"Pokemon Checkup: {mon.name} was Knocked Out by Poison!")
+        prize_n = min(len(opp.prize), int(getattr(mon, "prize", 1)))
+        if prize_n > 0:
+            taken = list(opp.prize[:prize_n])
+            ptcg_utils.move_cards(
+                taken,
+                (opp.id, CardPosition.PRIZE),
+                (opp.id, CardPosition.HAND),
+                state,
+            )
+            opp.reward.apply_prize_card_reward(prize_n)
+            state.auto_events.append(f"{opp.id.name} took {prize_n} Prize card(s) from Poison KO.")
+            if len(opp.prize) == 0:
+                state.termination_reason = "prizes"
+                state.termination_loser = owner.id
+                raise GameTermination
+        if was_active:
+            if not owner.bench:
+                state.termination_reason = "no_pokemon"
+                state.termination_loser = owner.id
+                raise GameTermination
+            repl = owner.bench[0]
+            owner.bench.remove(repl)
+            repl.position = PokemonPosition.ACTIVE
+            repl.cardPosition = CardPosition.ACTIVE
+            repl.index = 1
+            for att in getattr(repl, "attachment", []):
+                att.cardPosition = CardPosition.ACTIVE_ATTACHMENT
+                att.index = 1
+            owner.active.append(repl)
+            for idx, bmon in enumerate(owner.bench, 1):
+                bmon.cardPosition = CardPosition.BENCH
+                bmon.index = idx
+                for att in getattr(bmon, "attachment", []):
+                    att.cardPosition = CardPosition.BENCH_ATTACHMENT
+                    att.index = idx
+            state.auto_events.append(f"{owner.id.name} promoted {repl.name} after Poison KO.")
+
+    def _run_pokemon_checkup(state) -> None:
+        # Official Checkup order: Poison damage on both Active Pokemon, then Sleep coin flips
+        sync_festival_grounds_status(state)
+        sync_neo_upper_and_bubbly(state)
+        for owner, opp in ((state.player1, state.player2), (state.player2, state.player1)):
+            if not owner.active:
+                continue
+            mon = owner.active[0]
+            if _is_mon_poisoned(mon):
+                mon.hp = int(mon.hp) - 10
+                state.auto_events.append(f"Pokemon Checkup: {mon.name} took 10 Poison damage ({max(0, mon.hp)} HP left).")
+                if mon.hp <= 0:
+                    _apply_checkup_ko(mon, owner, opp, state)
+                    continue
+            if _is_mon_asleep(mon):
+                if ptcg_utils.flip_coin(state) == Coin.HEAD:
+                    if hasattr(mon, "specialConditions"):
+                        mon.specialConditions.discard(SpecialCondition.ASLEEP)
+                    state.auto_events.append(f"Pokemon Checkup: {mon.name} flipped Heads and woke up!")
+                else:
+                    state.auto_events.append(f"Pokemon Checkup: {mon.name} flipped Tails and remains Asleep.")
+
+    def wrapped_reduce_atk_retreat_lock(action, state, *args, **kwargs):
+        opp = ptcg_utils.opponent_player(state)
+        target = getattr(action, "target", None)
+        atk = getattr(action, "attack", None)
+        atk_name = str(getattr(atk, "name", "") or "")
+        atk_text = str(getattr(atk, "text", "") or "").lower()
+        is_retreat_locker = (
+            "can't retreat" in atk_text
+            or "cannot retreat" in atk_text
+            or atk_name in ("Sob", "Clutch", "Bind Down", "Shadow Bind")
+        )
+        next_turn_num = int(getattr(state, "turn_number", 0)) + 1
+        target_was_active = target is not None and target in opp.active
+        blocked_effect = (
+            target is not None
+            and is_damage_counters_blocked(target, state, from_ability=False)
+        )
+
+        yield from prev_reduce_atk_pt(action, state, *args, **kwargs)
+
+        if is_retreat_locker and target_was_active and not blocked_effect and target in opp.active:
+            target._retreat_locked_turn = next_turn_num
+            state.auto_events.append(f"{target.name} can't retreat during its next turn ({atk_name}).")
+
+    def wrapped_next_turn_checkup(state):
+        _run_pokemon_checkup(state)
+        prev_next_turn_pt(state)
+
+    def wrapped_player_actions_status(self, state):
+        actions = prev_player_actions_pt(self, state)
+        if self.active:
+            act_mon = self.active[0]
+            retreat_locked = getattr(act_mon, "_retreat_locked_turn", None) == state.turn_number
+            asleep = _is_mon_asleep(act_mon)
+            if retreat_locked or asleep:
+                actions = [
+                    a
+                    for a in actions
+                    if not (
+                        isinstance(a, RetreatAction)
+                        or (asleep and isinstance(a, AttackAction) and a.source is act_mon)
+                    )
+                ]
+        return actions
+
+    ptcg_reducer.reduce_attack_action = wrapped_reduce_atk_retreat_lock
+    ptcg_utils.next_turn = wrapped_next_turn_checkup
+    Player.get_actions = wrapped_player_actions_status
+
+    for mod_name, mod in list(sys.modules.items()):
+        if mod is None:
+            continue
+        if not (mod_name.startswith("ptcg.") or mod_name.startswith("src.cards.engine_cards.")):
+            continue
+        if getattr(mod, "reduce_attack_action", None) is prev_reduce_atk_pt:
+            setattr(mod, "reduce_attack_action", wrapped_reduce_atk_retreat_lock)
+        if getattr(mod, "next_turn", None) is prev_next_turn_pt:
+            setattr(mod, "next_turn", wrapped_next_turn_checkup)
 
     _HOOKS_INSTALLED = True
 
