@@ -1071,6 +1071,8 @@ class PFL086Blowtorch(ItemCard):
                 hp_loss = int(getattr(picked, "hp_bonus", 0))
                 if getattr(mon, "cardType", None) == CardType.GRASS:
                     hp_loss += int(getattr(picked, "grass_hp_bonus", 0))
+                if str(getattr(mon, "name", "")).startswith("Cynthia's "):
+                    hp_loss += int(getattr(picked, "cynthia_hp_bonus", 0))
                 ptcg_utils.move_cards(picked, (opp.id, src_pos, mon.index), (opp.id, CardPosition.DISCARD), state)
                 if isinstance(picked, EnergyCard):
                     for et in picked.provides:

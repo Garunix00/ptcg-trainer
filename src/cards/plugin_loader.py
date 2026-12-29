@@ -80,6 +80,8 @@ def _install_engine_hooks() -> None:
             att_hp_bonus += int(getattr(att, "hp_bonus", 0))
             if getattr(evolved, "cardType", None) == CardType.GRASS:
                 att_hp_bonus += int(getattr(att, "grass_hp_bonus", 0))
+            if str(getattr(evolved, "name", "")).startswith("Cynthia's "):
+                att_hp_bonus += int(getattr(att, "cynthia_hp_bonus", 0))
         evolved.max_hp = int(type(evolved)().hp) + att_hp_bonus
         evolved.hp = max(0, evolved.max_hp - damage_taken)
         if any(getattr(s, "reduces_stage2_hp", 0) > 0 for s in getattr(state, "stadium", [])):
@@ -172,20 +174,29 @@ def _install_engine_hooks() -> None:
     def wrapped_player_get_actions(self, state):
         actions = orig_player_get_actions(self, state)
         if self.firstTurn and getattr(state, "turn_number", 0) >= 1:
-            # Official PTCG rules: going-second player CAN attack on their first turn
-            # (evolution stays blocked by self.firstTurn and pokemon.firstTurnPlayed).
+            # Official PTCG rules: going-second player CAN play a Supporter and attack on their first turn
+            # (normal evolution stays blocked by self.firstTurn and pokemon.firstTurnPlayed).
+            from ptcg.core.card import SupporterCard
+
             existing = set(actions)
-            extra_attacks = []
+            extra_t1 = []
+            if not self.supporterPlayedTurn:
+                for card in self.hand:
+                    if isinstance(card, SupporterCard):
+                        for act in card.get_actions(state):
+                            if act not in existing:
+                                extra_t1.append(act)
+                                existing.add(act)
             for card in self.active:
                 for act in card.get_actions(state):
                     if isinstance(act, AttackAction) and act not in existing:
-                        extra_attacks.append(act)
+                        extra_t1.append(act)
                         existing.add(act)
-            if extra_attacks:
+            if extra_t1:
                 if actions and type(actions[-1]).__name__ == "PassTurn":
-                    actions = actions[:-1] + extra_attacks + [actions[-1]]
+                    actions = actions[:-1] + extra_t1 + [actions[-1]]
                 else:
-                    actions = actions + extra_attacks
+                    actions = actions + extra_t1
         elif self.firstTurn and getattr(state, "turn_number", 0) == 0:
             # Going-first player cannot attack on Turn 0 (including Tool attacks).
             actions = [a for a in actions if not isinstance(a, AttackAction)]
@@ -194,6 +205,8 @@ def _install_engine_hooks() -> None:
     def wrapped_determine_first(self):
         orig_determine_first(self)
         first_player = ptcg_utils.current_player(self.gamestate)
+        second_player = ptcg_utils.opponent_player(self.gamestate)
+        second_player.supporterPlayedTurn = False
         if first_player.left:
             ptcg_utils.move_cards(
                 first_player.left[0],
@@ -777,6 +790,85 @@ def _install_engine_hooks() -> None:
         if getattr(mod, "_handle_knockout", None) is prev_ko_b6:
             setattr(mod, "_handle_knockout", wrapped_ko_b6)
 
+    # Stage 4 Batch 7 hooks: Cynthia's Roserade (+30), Victini (+10), Psyduck Damp, Neo Upper Energy, Bubbly Water Energy
+    from src.cards.engine_cards.stage4_batch4 import is_pokemon_ability_suppressed
+    from src.cards.engine_cards.stage4_batch7 import (
+        has_damp_in_play,
+        is_cynthias_pokemon,
+        sync_neo_upper_and_bubbly,
+    )
+
+    prev_check_zones_b7 = StateChecker._check_zone_sizes
+    prev_evolve_b7 = ptcg_reducer.reduce_evolve_pokemon_action
+    prev_trigger_atk_b7 = ptcg_ability_handler.trigger_attack_abilities
+    prev_player_actions_b7 = Player.get_actions
+
+    def wrapped_check_zones_b7(self, state, player):
+        sync_neo_upper_and_bubbly(state)
+        return prev_check_zones_b7(self, state, player)
+
+    def wrapped_evolve_b7(action, state):
+        prev_evolve_b7(action, state)
+        sync_neo_upper_and_bubbly(state)
+
+    def wrapped_trigger_atk_b7(action, state):
+        prev_trigger_atk_b7(action, state)
+        if (
+            isinstance(action, AttackAction)
+            and action.target in ptcg_utils.opponent_active(state)
+            and action.attack.damage > 0
+        ):
+            cur_p = ptcg_utils.current_player(state)
+            board = list(cur_p.active) + list(cur_p.bench)
+            if is_cynthias_pokemon(action.source):
+                rose_bonus = sum(
+                    int(getattr(m, "cynthia_damage_buff", 0))
+                    for m in board
+                    if getattr(m, "cynthia_damage_buff", 0) > 0 and not is_pokemon_ability_suppressed(m, state)
+                )
+                if rose_bonus > 0:
+                    action.attack.damage += rose_bonus
+            if (
+                getattr(action.source, "cardType", None) == CardType.FIRE
+                and getattr(action.source, "stage", Stage.BASIC) != Stage.BASIC
+            ):
+                vic_bonus = sum(
+                    int(getattr(m, "fire_evo_damage_buff", 0))
+                    for m in board
+                    if getattr(m, "fire_evo_damage_buff", 0) > 0 and not is_pokemon_ability_suppressed(m, state)
+                )
+                if vic_bonus > 0:
+                    action.attack.damage += vic_bonus
+
+    def wrapped_player_actions_b7(self, state):
+        sync_neo_upper_and_bubbly(state)
+        actions = prev_player_actions_b7(self, state)
+        if has_damp_in_play(state):
+            actions = [
+                a
+                for a in actions
+                if not (
+                    isinstance(a, UseAbilityAction)
+                    and getattr(getattr(a, "ability", None), "name", "") == "Cursed Blast"
+                )
+            ]
+        return actions
+
+    StateChecker._check_zone_sizes = wrapped_check_zones_b7
+    ptcg_reducer.reduce_evolve_pokemon_action = wrapped_evolve_b7
+    ptcg_ability_handler.trigger_attack_abilities = wrapped_trigger_atk_b7
+    Player.get_actions = wrapped_player_actions_b7
+
+    for mod_name, mod in list(sys.modules.items()):
+        if mod is None:
+            continue
+        if not (mod_name.startswith("ptcg.") or mod_name.startswith("src.cards.engine_cards.")):
+            continue
+        if getattr(mod, "reduce_evolve_pokemon_action", None) is prev_evolve_b7:
+            setattr(mod, "reduce_evolve_pokemon_action", wrapped_evolve_b7)
+        if getattr(mod, "trigger_attack_abilities", None) is prev_trigger_atk_b7:
+            setattr(mod, "trigger_attack_abilities", wrapped_trigger_atk_b7)
+
     _HOOKS_INSTALLED = True
 
 
@@ -981,6 +1073,40 @@ def register_trainer_cards(force: bool = False) -> None:
         TWM126Applin,
         TWM154Kieran,
         WHT080BraveBangle,
+    )
+    from src.cards.engine_cards.stage4_batch7 import (
+        ASC039Psyduck,
+        ASC046Snorunt,
+        ASC047MegaFroslassEX,
+        CRI084BubblyWaterEnergy,
+        DRI007CynthiasRoselia,
+        DRI008CynthiasRoserade,
+        DRI032EthansCyndaquil,
+        DRI033EthansQuilava,
+        DRI034EthansTyphlosion,
+        DRI102CynthiasGible,
+        DRI103CynthiasGabite,
+        DRI104CynthiasGarchompEX,
+        DRI129CynthiasSpiritomb,
+        DRI162CynthiasPowerWeight,
+        DRI165EthansAdventure,
+        JTG156RedeemableTicket,
+        MEG001Bulbasaur,
+        MEG002Ivysaur,
+        MEG003MegaVenusaurEX,
+        MEG012Celebi,
+        POR020Staryu,
+        POR021MegaStarmieEX,
+        POR072EnergySearch,
+        POR087RockyFightingEnergy,
+        PRE086Regigigas,
+        SFA006TapuBulu,
+        SSP021Victini,
+        SSP189TeraOrb,
+        TEF160Salvatore,
+        TEF162NeoUpperEnergy,
+        TWM157Lucian,
+        TWM162ScoopUpCyclone,
     )
     from src.cards.engine_cards.stage4_nzoroark import (
         ASC155NsZekrom,
@@ -1194,6 +1320,39 @@ def register_trainer_cards(force: bool = False) -> None:
         PFL061MegaSharpedoEX,
         PFL067Toxel,
         PFL068Toxtricity,
+        # Stage 4 Batch 7: Cynthia's Garchomp ex, Ethan's Typhlosion, Mega Venusaur ex, Mega Starmie ex
+        DRI102CynthiasGible,
+        DRI103CynthiasGabite,
+        DRI104CynthiasGarchompEX,
+        DRI007CynthiasRoselia,
+        DRI008CynthiasRoserade,
+        ASC039Psyduck,
+        DRI129CynthiasSpiritomb,
+        DRI162CynthiasPowerWeight,
+        POR087RockyFightingEnergy,
+        TEF162NeoUpperEnergy,
+        DRI032EthansCyndaquil,
+        DRI033EthansQuilava,
+        DRI034EthansTyphlosion,
+        SSP021Victini,
+        DRI165EthansAdventure,
+        JTG156RedeemableTicket,
+        MEG001Bulbasaur,
+        MEG002Ivysaur,
+        MEG003MegaVenusaurEX,
+        MEG012Celebi,
+        SFA006TapuBulu,
+        PRE086Regigigas,
+        SSP189TeraOrb,
+        TWM162ScoopUpCyclone,
+        ASC046Snorunt,
+        ASC047MegaFroslassEX,
+        POR020Staryu,
+        POR021MegaStarmieEX,
+        TEF160Salvatore,
+        TWM157Lucian,
+        POR072EnergySearch,
+        CRI084BubblyWaterEnergy,
     ):
         _register_class(cls)
 

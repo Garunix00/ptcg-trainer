@@ -142,6 +142,12 @@ def is_damage_counters_blocked(target: PokemonCard, state, from_ability: bool = 
         return True
     if not from_ability and has_mist_energy(target):
         return True
+    if (
+        not from_ability
+        and getattr(target, "cardType", None) == CardType.FIGHTING
+        and any(getattr(att, "is_rocky_fighting_energy", False) for att in getattr(target, "attachment", []))
+    ):
+        return True
     if target.position == PokemonPosition.BENCH and has_battle_cage_in_play(state):
         return True
     if not from_ability:

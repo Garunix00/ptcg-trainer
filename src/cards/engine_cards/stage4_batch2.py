@@ -422,6 +422,13 @@ def _execute_copied_attack(attacker: PokemonCard, source_mon: PokemonCard, attac
         yield from _resolve_seek_inspiration(attacker, target, state)
         return
 
+    # Mega Froslass ex / Mega Starmie ex copied attacks (Mew ex Memory Helix)
+    if atk_name in ("Resentful Refrain", "Absolute Snow", "Jetting Blow", "Nebula Beam"):
+        from src.cards.engine_cards.stage4_batch7 import execute_mega_water_attack
+
+        yield from execute_mega_water_attack(attacker, attack, target, state)
+        return
+
     # Fallback: straight attack damage
     yield from reduce_attack_action(AttackAction(state.turn, attacker, attack, target), state)
 

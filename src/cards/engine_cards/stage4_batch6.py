@@ -1545,6 +1545,8 @@ class ASC212ToolScrapper(ItemCard):
                 if t is tool and t in mon.attachment:
                     src_pos = CardPosition.ACTIVE_ATTACHMENT if mon.cardPosition == CardPosition.ACTIVE else CardPosition.BENCH_ATTACHMENT
                     hp_loss = int(getattr(t, "hp_bonus", 0))
+                    if str(getattr(mon, "name", "")).startswith("Cynthia's "):
+                        hp_loss += int(getattr(t, "cynthia_hp_bonus", 0))
                     ptcg_utils.move_cards(t, (owner.id, src_pos, mon.index), (owner.id, CardPosition.DISCARD), state)
                     t.hasAttached = False
                     t.attachedTo = None

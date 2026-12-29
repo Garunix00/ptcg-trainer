@@ -123,6 +123,30 @@ PLAYABLE_DECKS: dict[str, dict[str, str]] = {
         "short": "Mega Sharpedo ex",
         "archetype": "Mega Sharpedo ex",
     },
+    "cynthias_garchomp_ex": {
+        "key": "cynthias_garchomp_ex",
+        "label": "Cynthia's Garchomp ex (Roserade)",
+        "short": "Cynthia's Garchomp",
+        "archetype": "Cynthia's Garchomp ex",
+    },
+    "ethans_typhlosion": {
+        "key": "ethans_typhlosion",
+        "label": "Ethan's Typhlosion (Buddy Blast)",
+        "short": "Ethan's Typhlosion",
+        "archetype": "Ethan's Typhlosion",
+    },
+    "mega_venusaur_ex": {
+        "key": "mega_venusaur_ex",
+        "label": "Mega Venusaur ex (Solar Transfer)",
+        "short": "Mega Venusaur ex",
+        "archetype": "Mega Venusaur ex",
+    },
+    "mega_starmie_ex": {
+        "key": "mega_starmie_ex",
+        "label": "Mega Starmie ex (Salvatore / Mega Froslass)",
+        "short": "Mega Starmie ex",
+        "archetype": "Mega Starmie ex",
+    },
 }
 
 
