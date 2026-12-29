@@ -1,0 +1,488 @@
+{
+  "dragapult_dusknoir": {
+    "archetype": "Dragapult Dusknoir",
+    "reference": "Stage 4 Batch 4 - Standard H-I-J",
+    "cards": [
+      [
+        "4",
+        "Dreepy",
+        "TWM",
+        "128"
+      ],
+      [
+        "4",
+        "Drakloak",
+        "TWM",
+        "129"
+      ],
+      [
+        "3",
+        "Dragapult ex",
+        "TWM",
+        "130"
+      ],
+      [
+        "2",
+        "Duskull",
+        "PRE",
+        "35"
+      ],
+      [
+        "2",
+        "Dusclops",
+        "PRE",
+        "36"
+      ],
+      [
+        "1",
+        "Dusknoir",
+        "PRE",
+        "37"
+      ],
+      [
+        "2",
+        "Budew",
+        "ASC",
+        "16"
+      ],
+      [
+        "1",
+        "Meowth ex",
+        "POR",
+        "62"
+      ],
+      [
+        "1",
+        "Fezandipiti ex",
+        "ASC",
+        "142"
+      ],
+      [
+        "1",
+        "Patrat",
+        "CRI",
+        "70"
+      ],
+      [
+        "1",
+        "Shaymin",
+        "DRI",
+        "10"
+      ],
+      [
+        "1",
+        "Moltres",
+        "PFL",
+        "14"
+      ],
+      [
+        "4",
+        "Lillie's Determination",
+        "MEG",
+        "119"
+      ],
+      [
+        "3",
+        "Boss's Orders",
+        "MEG",
+        "114"
+      ],
+      [
+        "2",
+        "Crispin",
+        "SCR",
+        "133"
+      ],
+      [
+        "1",
+        "Dawn",
+        "PFL",
+        "87"
+      ],
+      [
+        "1",
+        "Judge",
+        "POR",
+        "76"
+      ],
+      [
+        "4",
+        "Buddy-Buddy Poffin",
+        "TEF",
+        "144"
+      ],
+      [
+        "4",
+        "Poké Pad",
+        "POR",
+        "81"
+      ],
+      [
+        "3",
+        "Night Stretcher",
+        "ASC",
+        "196"
+      ],
+      [
+        "3",
+        "Ultra Ball",
+        "MEG",
+        "131"
+      ],
+      [
+        "1",
+        "Special Red Card",
+        "CRI",
+        "82"
+      ],
+      [
+        "1",
+        "Unfair Stamp",
+        "TWM",
+        "165"
+      ],
+      [
+        "1",
+        "Jamming Tower",
+        "TWM",
+        "153"
+      ],
+      [
+        "1",
+        "Area Zero Underdepths",
+        "SCR",
+        "131"
+      ],
+      [
+        "4",
+        "Basic Fire Energy",
+        "MEE",
+        "10"
+      ],
+      [
+        "4",
+        "Basic Psychic Energy",
+        "MEE",
+        "13"
+      ]
+    ]
+  },
+  "dragapult_blaziken": {
+    "archetype": "Dragapult Blaziken",
+    "reference": "Stage 4 Batch 4 - Standard H-I-J",
+    "cards": [
+      [
+        "4",
+        "Dreepy",
+        "TWM",
+        "128"
+      ],
+      [
+        "4",
+        "Drakloak",
+        "TWM",
+        "129"
+      ],
+      [
+        "2",
+        "Dragapult ex",
+        "TWM",
+        "130"
+      ],
+      [
+        "2",
+        "Torchic",
+        "DRI",
+        "40"
+      ],
+      [
+        "1",
+        "Combusken",
+        "DRI",
+        "41"
+      ],
+      [
+        "2",
+        "Blaziken ex",
+        "JTG",
+        "24"
+      ],
+      [
+        "2",
+        "Munkidori",
+        "TWM",
+        "95"
+      ],
+      [
+        "1",
+        "Budew",
+        "ASC",
+        "16"
+      ],
+      [
+        "1",
+        "Chi-Yu",
+        "TWM",
+        "39"
+      ],
+      [
+        "1",
+        "Fezandipiti ex",
+        "ASC",
+        "142"
+      ],
+      [
+        "1",
+        "Meowth ex",
+        "POR",
+        "62"
+      ],
+      [
+        "1",
+        "Lillie's Clefairy ex",
+        "JTG",
+        "56"
+      ],
+      [
+        "4",
+        "Lillie's Determination",
+        "MEG",
+        "119"
+      ],
+      [
+        "3",
+        "Boss's Orders",
+        "MEG",
+        "114"
+      ],
+      [
+        "2",
+        "Crispin",
+        "SCR",
+        "133"
+      ],
+      [
+        "2",
+        "Judge",
+        "POR",
+        "76"
+      ],
+      [
+        "1",
+        "Dawn",
+        "PFL",
+        "87"
+      ],
+      [
+        "4",
+        "Buddy-Buddy Poffin",
+        "TEF",
+        "144"
+      ],
+      [
+        "4",
+        "Poké Pad",
+        "POR",
+        "81"
+      ],
+      [
+        "3",
+        "Ultra Ball",
+        "MEG",
+        "131"
+      ],
+      [
+        "2",
+        "Rare Candy",
+        "MEG",
+        "125"
+      ],
+      [
+        "2",
+        "Night Stretcher",
+        "ASC",
+        "196"
+      ],
+      [
+        "1",
+        "Unfair Stamp",
+        "TWM",
+        "165"
+      ],
+      [
+        "2",
+        "Team Rocket's Watchtower",
+        "DRI",
+        "180"
+      ],
+      [
+        "3",
+        "Basic Fire Energy",
+        "MEE",
+        "10"
+      ],
+      [
+        "3",
+        "Basic Psychic Energy",
+        "MEE",
+        "13"
+      ],
+      [
+        "2",
+        "Basic Darkness Energy",
+        "MEE",
+        "15"
+      ]
+    ]
+  },
+  "mega_rayquaza_ex": {
+    "archetype": "Mega Rayquaza ex",
+    "reference": "Stage 4 Batch 4 - Standard H-I-J",
+    "cards": [
+      [
+        "4",
+        "Mega Kangaskhan ex",
+        "MEG",
+        "104"
+      ],
+      [
+        "2",
+        "Mega Rayquaza ex",
+        "DLR",
+        "84"
+      ],
+      [
+        "2",
+        "Talonflame ex",
+        "DLR",
+        "88"
+      ],
+      [
+        "2",
+        "Ethan's Ho-Oh ex",
+        "DRI",
+        "39"
+      ],
+      [
+        "2",
+        "Latias ex",
+        "SSP",
+        "76"
+      ],
+      [
+        "2",
+        "Meowth ex",
+        "POR",
+        "62"
+      ],
+      [
+        "1",
+        "Fezandipiti ex",
+        "ASC",
+        "142"
+      ],
+      [
+        "1",
+        "Iron Thorns ex",
+        "TWM",
+        "77"
+      ],
+      [
+        "3",
+        "Boss's Orders",
+        "MEG",
+        "114"
+      ],
+      [
+        "3",
+        "Cyrano",
+        "SSP",
+        "170"
+      ],
+      [
+        "2",
+        "Crispin",
+        "SCR",
+        "133"
+      ],
+      [
+        "2",
+        "Lillie's Determination",
+        "MEG",
+        "119"
+      ],
+      [
+        "2",
+        "Judge",
+        "POR",
+        "76"
+      ],
+      [
+        "4",
+        "Energy Switch",
+        "MEG",
+        "115"
+      ],
+      [
+        "4",
+        "Ultra Ball",
+        "MEG",
+        "131"
+      ],
+      [
+        "1",
+        "Adventure Lantern",
+        "DLR",
+        "90"
+      ],
+      [
+        "1",
+        "Blowtorch",
+        "PFL",
+        "86"
+      ],
+      [
+        "1",
+        "Special Red Card",
+        "CRI",
+        "82"
+      ],
+      [
+        "1",
+        "Switch",
+        "MEG",
+        "130"
+      ],
+      [
+        "1",
+        "Hero's Cape",
+        "TEF",
+        "152"
+      ],
+      [
+        "2",
+        "Legendary Pyroduct",
+        "DLR",
+        "94"
+      ],
+      [
+        "2",
+        "Legendary Pyroduct",
+        "DLR",
+        "95"
+      ],
+      [
+        "10",
+        "Basic Fire Energy",
+        "MEE",
+        "10"
+      ],
+      [
+        "5",
+        "Basic Lightning Energy",
+        "MEE",
+        "12"
+      ]
+    ]
+  }
+}

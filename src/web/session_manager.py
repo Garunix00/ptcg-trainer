@@ -69,6 +69,24 @@ PLAYABLE_DECKS: dict[str, dict[str, str]] = {
         "short": "Ogerpon Meganium",
         "archetype": "Ogerpon Meganium",
     },
+    "dragapult_dusknoir": {
+        "key": "dragapult_dusknoir",
+        "label": "Dragapult Dusknoir (Cursed Blast)",
+        "short": "Dragapult Dusknoir",
+        "archetype": "Dragapult Dusknoir",
+    },
+    "dragapult_blaziken": {
+        "key": "dragapult_blaziken",
+        "label": "Dragapult Blaziken (Seething Spirit)",
+        "short": "Dragapult Blaziken",
+        "archetype": "Dragapult Blaziken",
+    },
+    "mega_rayquaza_ex": {
+        "key": "mega_rayquaza_ex",
+        "label": "Mega Rayquaza ex (Legendary Pyroduct)",
+        "short": "Mega Rayquaza ex",
+        "archetype": "Mega Rayquaza ex",
+    },
 }
 
 

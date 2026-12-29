@@ -77,7 +77,10 @@ def has_festival_grounds(state) -> bool:
 def sync_meganium_wild_growth(state) -> None:
     """Keep Basic Grass Energy provides & pokemon.energy synced with Meganium's Wild Growth."""
     for pl in (state.player1, state.player2):
-        has_meg = any(
+        evo_locked = any(
+            getattr(s, "suppresses_evolution_abilities", False) for s in getattr(state, "stadium", [])
+        )
+        has_meg = (not evo_locked) and any(
             getattr(m, "doubles_basic_grass", False)
             for m in list(pl.active) + list(pl.bench)
         )

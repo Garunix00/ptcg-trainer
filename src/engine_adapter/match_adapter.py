@@ -108,6 +108,7 @@ def load_config_deck_lines(deck_key: str, deck_file: Path | None = None) -> tupl
         ROOT / "config" / "decks" / "n_zoroark_ex.json",
         ROOT / "config" / "decks" / "stage4_batch2.json",
         ROOT / "config" / "decks" / "stage4_batch3.json",
+        ROOT / "config" / "decks" / "stage4_batch4.json",
     ]
     data = None
     for path in candidates:

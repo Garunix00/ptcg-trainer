@@ -80,16 +80,6 @@
       ],
       "key_matchup_notes": "Beats Basic Box, Zoroark, and Mega Excadrill; loses to Dragapult ex."
     },
-    "dragapult_dudunsparce": {
-      "name": "Dragapult Dudunsparce",
-      "tier": "B",
-      "meta_share_pct": 3.7,
-      "primary_threats": [
-        "Consistent Run Away Draw loop",
-        "Phantom Dive spread"
-      ],
-      "key_matchup_notes": "Consistency-focused Dragapult variant."
-    },
     "dragapult_blaziken": {
       "name": "Dragapult Blaziken",
       "tier": "B",
@@ -223,6 +213,17 @@
         "Low-cost 3-prize tempo"
       ],
       "key_matchup_notes": "Pushes early tempo; vulnerable to Lightning/Darkness retaliation."
+    },
+    "dragapult_dusknoir": {
+      "name": "Dragapult Dusknoir",
+      "tier": "A",
+      "meta_share_pct": 3.7,
+      "primary_threats": [
+        "Cursed Blast prize manipulation",
+        "Phantom Dive multi-KO turns",
+        "Unfair Stamp comeback"
+      ],
+      "key_matchup_notes": "Explosive spread variant using Dusknoir/Dusclops to fix KO math and trigger Unfair Stamp."
     }
   }
 }

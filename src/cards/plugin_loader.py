@@ -392,6 +392,7 @@ def _install_engine_hooks() -> None:
             not ignores_effects
             and target is not None
             and getattr(target, "immune_to_ex_damage", False)
+            and not any(getattr(s, "suppresses_evolution_abilities", False) for s in getattr(state, "stadium", []))
             and getattr(attacker, "pokemonType", None) == PokemonType.EX
         ):
             action.attack.damage = 0
@@ -453,17 +454,22 @@ def _install_engine_hooks() -> None:
         sync_festival_grounds_status(state)
         actions = prev_player_actions_b3(self, state)
 
-        # Team Rocket's Watchtower: suppress abilities on Colorless Pokemon in play (and hand Excited Dive)
-        if has_watchtower_in_play(state):
-            actions = [
-                a
-                for a in actions
-                if not (
-                    isinstance(a, UseAbilityAction)
-                    and isinstance(getattr(a, "source", None), PokemonCard)
-                    and getattr(a.source, "cardType", None) == CardType.COLORLESS
-                )
-            ]
+        # Unified ability suppression: Watchtower (Colorless), Legendary Pyroduct (Evolutions), Iron Thorns ex (Rule Box), Patrat (Adrena-Brain)
+        from src.cards.engine_cards.stage4_batch4 import (
+            is_patrat_watchful_eye_active,
+            is_pokemon_ability_suppressed,
+        )
+
+        patrat_on = is_patrat_watchful_eye_active(state)
+        filtered_actions = []
+        for a in actions:
+            if isinstance(a, UseAbilityAction) and isinstance(getattr(a, "source", None), PokemonCard):
+                if is_pokemon_ability_suppressed(a.source, state):
+                    continue
+                if patrat_on and getattr(getattr(a, "ability", None), "name", "") == "Adrena-Brain":
+                    continue
+            filtered_actions.append(a)
+        actions = filtered_actions
 
         # Forest of Vitality: allow Grass Pokemon to evolve into Grass Pokemon on same turn played (except first turn)
         if has_forest_of_vitality(state) and not self.firstTurn:
@@ -636,6 +642,23 @@ def register_trainer_cards(force: bool = False) -> None:
         TWM155LanasAid,
         WHT084Hilda,
     )
+    from src.cards.engine_cards.stage4_batch4 import (
+        CRI070Patrat,
+        DLR084MegaRayquazaEX,
+        DLR090AdventureLantern,
+        DLR094LegendaryPyroductLeft,
+        DLR095LegendaryPyroductRight,
+        DRI039EthansHoOhEX,
+        DRI040Torchic,
+        DRI041Combusken,
+        JTG024BlazikenEX,
+        MEG125RareCandyFixed,
+        PFL014Moltres,
+        PFL086Blowtorch,
+        TWM039ChiYu,
+        TWM077IronThornsEX,
+        invalidate_stage2_cache,
+    )
     from src.cards.engine_cards.stage4_nzoroark import (
         ASC155NsZekrom,
         CRI082SpecialRedCard,
@@ -776,6 +799,21 @@ def register_trainer_cards(force: bool = False) -> None:
         SCR132Briar,
         TWM143BugCatchingSet,
         MEG117ForestOfVitality,
+        # Stage 4 Batch 4: Dragapult Dusknoir, Dragapult Blaziken, Mega Rayquaza ex
+        CRI070Patrat,
+        PFL014Moltres,
+        DRI040Torchic,
+        DRI041Combusken,
+        JTG024BlazikenEX,
+        TWM039ChiYu,
+        MEG125RareCandyFixed,
+        DLR084MegaRayquazaEX,
+        DRI039EthansHoOhEX,
+        TWM077IronThornsEX,
+        DLR090AdventureLantern,
+        PFL086Blowtorch,
+        DLR094LegendaryPyroductLeft,
+        DLR095LegendaryPyroductRight,
     ):
         _register_class(cls)
 
@@ -802,6 +840,10 @@ def register_trainer_cards(force: bool = False) -> None:
         ("SSP-177", "SSP", "250"),   # Gravity Mountain Gold
         ("SVI-173", "MEG", "115"),   # Energy Switch
         ("DRI-180", "ASC", "210"),   # Team Rocket Watchtower override
+        ("SFA-018", "PRE", "035"),   # Duskull PRE reprint
+        ("SFA-019", "PRE", "036"),   # Dusclops PRE reprint
+        ("SFA-020", "PRE", "037"),   # Dusknoir PRE reprint
+        ("MEG-125", "PAF", "089"),   # Fixed Rare Candy override
     ]
     for base_id, alias_set, alias_num in alias_specs:
         base_cls = registry.get(base_id)
@@ -813,4 +855,5 @@ def register_trainer_cards(force: bool = False) -> None:
     if hasattr(CardList, "_cached"):
         CardList._cached = None  # type: ignore[attr-defined]
 
+    invalidate_stage2_cache()
     _REGISTERED = True
