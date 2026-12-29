@@ -75,7 +75,12 @@ def _install_engine_hooks() -> None:
         damage_taken = max(0, pokemon_max_hp(evolving) - evolving.hp)
         orig_evolve_pokemon(action, state)
         _clear_active_only_effects(evolved)
-        evolved.max_hp = pokemon_max_hp(evolved)
+        att_hp_bonus = 0
+        for att in getattr(evolved, "attachment", []):
+            att_hp_bonus += int(getattr(att, "hp_bonus", 0))
+            if getattr(evolved, "cardType", None) == CardType.GRASS:
+                att_hp_bonus += int(getattr(att, "grass_hp_bonus", 0))
+        evolved.max_hp = int(type(evolved)().hp) + att_hp_bonus
         evolved.hp = max(0, evolved.max_hp - damage_taken)
         if any(getattr(s, "reduces_stage2_hp", 0) > 0 for s in getattr(state, "stadium", [])):
             apply_gravity_mountain_to_pokemon(evolved)
@@ -355,6 +360,153 @@ def _install_engine_hooks() -> None:
         if getattr(mod, "reduce_play_pokemon_action", None) is prev_play_mon:
             setattr(mod, "reduce_play_pokemon_action", wrapped_play_mon_az)
 
+    # Stage 4 Batch 3 hooks: Meganium Wild Growth, Crustle immunity, Spiky Energy, Briar, Protect Charge, Watchtower, Forest of Vitality
+    from ptcg.core.action import EvolvePokemonAction, UseAbilityAction
+    from ptcg.core.enums import PokemonRule, PokemonType
+    from src.cards.engine_cards.stage4_batch3 import (
+        has_forest_of_vitality,
+        has_watchtower_in_play,
+        sync_festival_grounds_status,
+        sync_meganium_wild_growth,
+    )
+
+    prev_check_zones_b3 = StateChecker._check_zone_sizes
+    prev_reduce_atk_b3 = ptcg_reducer.reduce_attack_action
+    prev_player_actions_b3 = Player.get_actions
+
+    def wrapped_check_zones_b3(self, state, player):
+        sync_meganium_wild_growth(state)
+        sync_festival_grounds_status(state)
+        return prev_check_zones_b3(self, state, player)
+
+    def wrapped_reduce_attack_b3(action, state, *args, **kwargs):
+        player = ptcg_utils.current_player(state)
+        opponent = ptcg_utils.opponent_player(state)
+        attacker = getattr(action, "source", None)
+        target = getattr(action, "target", None)
+        atk_name = getattr(getattr(action, "attack", None), "name", "")
+        ignores_effects = atk_name in ("Superb Scissors", "Shred")
+
+        # Crustle Mysterious Rock Inn: prevent all damage from opponent's Pokemon ex
+        if (
+            not ignores_effects
+            and target is not None
+            and getattr(target, "immune_to_ex_damage", False)
+            and getattr(attacker, "pokemonType", None) == PokemonType.EX
+        ):
+            action.attack.damage = 0
+
+        # Genesect ex Protect Charge: -30 damage during opponent's next turn
+        if (
+            not ignores_effects
+            and target is not None
+            and getattr(target, "_protect_turn", None) == state.turn_number
+            and action.attack.damage > 0
+        ):
+            action.attack.damage = max(0, int(action.attack.damage) - int(getattr(target, "_protect_amount", 30)))
+
+        # Snapshot Active target for Spiky Energy (triggers even if target is KO'd!)
+        target_was_active = target is not None and target in opponent.active
+        target_hp_before = int(getattr(target, "hp", 0)) if target_was_active else 0
+        spiky_counters = (
+            sum(int(getattr(att, "spiky_damage_counters", 0)) for att in getattr(target, "attachment", []))
+            if target_was_active
+            else 0
+        )
+
+        # Briar: +1 Prize if Active KO'd by damage from your Tera Pokemon's attack
+        briar_bump = (
+            getattr(player, "briar_active_turn", None) == state.turn_number
+            and target_was_active
+            and getattr(attacker, "pokemonRule", None) == PokemonRule.TERA
+            and int(getattr(action.attack, "damage", 0)) > 0
+        )
+        orig_prize_b3 = None
+        if briar_bump and target is not None:
+            orig_prize_b3 = int(target.prize)
+            target.prize = orig_prize_b3 + 1
+
+        try:
+            yield from prev_reduce_atk_b3(action, state, *args, **kwargs)
+        finally:
+            if orig_prize_b3 is not None and target is not None:
+                target.prize = orig_prize_b3
+
+        # Trigger Spiky Energy recoil on attacker if target took attack damage
+        if target_was_active and spiky_counters > 0 and attacker is not None:
+            took_dmg = (target not in opponent.active) or (int(getattr(target, "hp", 0)) < target_hp_before)
+            if took_dmg and attacker in player.active:
+                attacker.hp = int(attacker.hp) - (10 * spiky_counters)
+                if attacker.hp <= 0:
+                    saved_turn = state.turn
+                    state.turn = opponent.id
+                    try:
+                        yield from ptcg_reducer._handle_knockout(attacker, opponent, player, state)
+                    finally:
+                        state.turn = saved_turn
+
+        sync_meganium_wild_growth(state)
+        sync_festival_grounds_status(state)
+
+    def wrapped_player_actions_b3(self, state):
+        sync_meganium_wild_growth(state)
+        sync_festival_grounds_status(state)
+        actions = prev_player_actions_b3(self, state)
+
+        # Team Rocket's Watchtower: suppress abilities on Colorless Pokemon in play (and hand Excited Dive)
+        if has_watchtower_in_play(state):
+            actions = [
+                a
+                for a in actions
+                if not (
+                    isinstance(a, UseAbilityAction)
+                    and isinstance(getattr(a, "source", None), PokemonCard)
+                    and getattr(a.source, "cardType", None) == CardType.COLORLESS
+                )
+            ]
+
+        # Forest of Vitality: allow Grass Pokemon to evolve into Grass Pokemon on same turn played (except first turn)
+        if has_forest_of_vitality(state) and not self.firstTurn:
+            existing_evos = {
+                (getattr(a, "source", None), getattr(a, "target", None))
+                for a in actions
+                if isinstance(a, EvolvePokemonAction)
+            }
+            extra_evos = []
+            for hand_card in self.hand:
+                if (
+                    isinstance(hand_card, PokemonCard)
+                    and hand_card.stage in (Stage.STAGE_1, Stage.STAGE_2)
+                    and hand_card.cardType == CardType.GRASS
+                ):
+                    for board_mon in list(self.active) + list(self.bench):
+                        if (
+                            board_mon.cardType == CardType.GRASS
+                            and board_mon.name in getattr(hand_card, "evolveFrom", [])
+                            and (hand_card, board_mon) not in existing_evos
+                        ):
+                            extra_evos.append(EvolvePokemonAction(state.turn, hand_card, board_mon))
+                            existing_evos.add((hand_card, board_mon))
+            if extra_evos:
+                if actions and type(actions[-1]).__name__ == "PassTurn":
+                    actions = actions[:-1] + extra_evos + [actions[-1]]
+                else:
+                    actions = actions + extra_evos
+
+        return actions
+
+    StateChecker._check_zone_sizes = wrapped_check_zones_b3
+    ptcg_reducer.reduce_attack_action = wrapped_reduce_attack_b3
+    Player.get_actions = wrapped_player_actions_b3
+
+    for mod_name, mod in list(sys.modules.items()):
+        if mod is None:
+            continue
+        if not (mod_name.startswith("ptcg.") or mod_name.startswith("src.cards.engine_cards.")):
+            continue
+        if getattr(mod, "reduce_attack_action", None) is prev_reduce_atk_b3:
+            setattr(mod, "reduce_attack_action", wrapped_reduce_attack_b3)
+
     _HOOKS_INSTALLED = True
 
 
@@ -446,6 +598,43 @@ def register_trainer_cards(force: bool = False) -> None:
         TEF145CiphermaniacsCodebreakingFixed,
         TWM064WellspringMaskOgerponEX,
         TWM166BoomerangEnergy,
+    )
+    from src.cards.engine_cards.stage4_batch3 import (
+        BLK067GenesectEX,
+        CRI080PrismTower,
+        DLR015Smoliv,
+        DLR016Dolliv,
+        DLR080Azurill,
+        DLR101TastyRiceBall,
+        DRI011Dwebble,
+        DRI012Crustle,
+        DRI023ArbolivaEX,
+        DRI164EnergyRecycler,
+        DRI178TeamRocketsTransceiver,
+        DRI180TeamRocketsWatchtowerFixed,
+        JTG146BrocksScouting,
+        JTG159SpikyEnergy,
+        MEG008Chikorita,
+        MEG009Bayleef,
+        MEG010Meganium,
+        MEG117ForestOfVitality,
+        PBL046Drilbur,
+        PBL065MegaExcadrillEX,
+        PFL087Dawn,
+        PFL091JumboIceCream,
+        POR077LumioseCity,
+        POR086GrowingGrassEnergy,
+        SCR132Briar,
+        SFA064XerosicsMachinations,
+        SSP185PreciousTrolley,
+        SVI186Pokegear30,
+        TEF113Beldum,
+        TEF114Metang,
+        TEF146Eri,
+        TWM143BugCatchingSet,
+        TWM149FestivalGrounds,
+        TWM155LanasAid,
+        WHT084Hilda,
     )
     from src.cards.engine_cards.stage4_nzoroark import (
         ASC155NsZekrom,
@@ -551,6 +740,42 @@ def register_trainer_cards(force: bool = False) -> None:
         SFA054AcademyAtNight,
         POR088TelepathicPsychicEnergy,
         TWM166BoomerangEnergy,
+        # Stage 4 Batch 3: Mega Excadrill ex, Crustle, Ogerpon Meganium
+        TEF113Beldum,
+        TEF114Metang,
+        PBL046Drilbur,
+        PBL065MegaExcadrillEX,
+        BLK067GenesectEX,
+        JTG146BrocksScouting,
+        DRI178TeamRocketsTransceiver,
+        SVI186Pokegear30,
+        SSP185PreciousTrolley,
+        DRI164EnergyRecycler,
+        DRI180TeamRocketsWatchtowerFixed,
+        DRI011Dwebble,
+        DRI012Crustle,
+        DLR080Azurill,
+        WHT084Hilda,
+        TEF146Eri,
+        SFA064XerosicsMachinations,
+        PFL091JumboIceCream,
+        DLR101TastyRiceBall,
+        CRI080PrismTower,
+        TWM149FestivalGrounds,
+        POR077LumioseCity,
+        JTG159SpikyEnergy,
+        POR086GrowingGrassEnergy,
+        MEG008Chikorita,
+        MEG009Bayleef,
+        MEG010Meganium,
+        DLR015Smoliv,
+        DLR016Dolliv,
+        DRI023ArbolivaEX,
+        PFL087Dawn,
+        TWM155LanasAid,
+        SCR132Briar,
+        TWM143BugCatchingSet,
+        MEG117ForestOfVitality,
     ):
         _register_class(cls)
 
@@ -576,6 +801,7 @@ def register_trainer_cards(force: bool = False) -> None:
         ("MEG-124", "ASC", "199"),   # Premium Power Pro
         ("SSP-177", "SSP", "250"),   # Gravity Mountain Gold
         ("SVI-173", "MEG", "115"),   # Energy Switch
+        ("DRI-180", "ASC", "210"),   # Team Rocket Watchtower override
     ]
     for base_id, alias_set, alias_num in alias_specs:
         base_cls = registry.get(base_id)

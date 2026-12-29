@@ -51,6 +51,24 @@ PLAYABLE_DECKS: dict[str, dict[str, str]] = {
         "short": "Slowking",
         "archetype": "Slowking",
     },
+    "mega_excadrill_ex": {
+        "key": "mega_excadrill_ex",
+        "label": "Mega Excadrill ex (Metang / Genesect)",
+        "short": "Mega Excadrill ex",
+        "archetype": "Mega Excadrill ex",
+    },
+    "crustle": {
+        "key": "crustle",
+        "label": "Crustle (Mysterious Rock Inn Wall)",
+        "short": "Crustle",
+        "archetype": "Crustle",
+    },
+    "ogerpon_meganium": {
+        "key": "ogerpon_meganium",
+        "label": "Ogerpon Meganium (Forest of Vitality)",
+        "short": "Ogerpon Meganium",
+        "archetype": "Ogerpon Meganium",
+    },
 }
 
 

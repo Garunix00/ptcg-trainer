@@ -107,6 +107,7 @@ def load_config_deck_lines(deck_key: str, deck_file: Path | None = None) -> tupl
         ROOT / "config" / "decks" / "stage2_matchup.json",
         ROOT / "config" / "decks" / "n_zoroark_ex.json",
         ROOT / "config" / "decks" / "stage4_batch2.json",
+        ROOT / "config" / "decks" / "stage4_batch3.json",
     ]
     data = None
     for path in candidates:
@@ -264,7 +265,7 @@ class EngineSession:
     def describe_action(self, action: Any) -> str:
         if type(action).__name__ == "ChooseCardAction":
             chosen = getattr(action, "chosen", [])
-            if len(chosen) == 1 and (hasattr(chosen[0], "damage_counters") or hasattr(chosen[0], "copied_attack")):
+            if len(chosen) == 1 and (hasattr(chosen[0], "damage_counters") or hasattr(chosen[0], "copied_attack") or hasattr(chosen[0], "mode_key")):
                 return str(chosen[0].name)
         if hasattr(action, "to_nl"):
             try:
