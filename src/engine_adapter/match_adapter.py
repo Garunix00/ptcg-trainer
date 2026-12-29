@@ -269,6 +269,14 @@ class EngineSession:
     def describe_action(self, action: Any) -> str:
         if type(action).__name__ == "ChooseCardAction":
             chosen = getattr(action, "chosen", [])
+            prompt = self.last_info.get("prompt")
+            tips_low = str(getattr(prompt, "tips", "") or "").lower()
+            if "setup (bench" in tips_low:
+                if not chosen:
+                    return "Finish Bench Setup (Keep remaining in hand)"
+                return "Bench (Setup): " + ", ".join(getattr(c, "name", str(c)) for c in chosen)
+            if "put it onto active spot" in tips_low and chosen:
+                return "Active (Setup): " + ", ".join(getattr(c, "name", str(c)) for c in chosen)
             if len(chosen) == 1 and (hasattr(chosen[0], "damage_counters") or hasattr(chosen[0], "copied_attack") or hasattr(chosen[0], "mode_key")):
                 return str(chosen[0].name)
         if hasattr(action, "to_nl"):

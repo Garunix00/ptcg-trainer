@@ -133,9 +133,16 @@ def test_going_first_and_going_second_turn_rules() -> None:
     d_pult, _ = load_config_deck_lines("dragapult_ex_las_vegas")
 
     session = EngineSession(d_luc, d_pult, seed=2027, mode="coaching")
-    # Pick initial Active Pokemon for both players
-    session.step_index(0)
-    session.step_index(0)
+    # Complete Active + Bench setup (decline optional Bench picks to keep 6-card hand before Turn 0 draw)
+    while session.env.start_stage:
+        tips = str(getattr(session.last_info.get("prompt"), "tips", "") or "").lower()
+        if "setup (bench" in tips:
+            fin_idx = next(
+                i for i, a in enumerate(session.available_actions) if not getattr(a, "chosen", [])
+            )
+            session.step_index(fin_idx)
+        else:
+            session.step_index(0)
 
     state = session.env.gamestate
     first_id = session.acting_player

@@ -71,9 +71,10 @@ def _load_index() -> dict[str, Any]:
 
 
 def reload_art_cache() -> None:
-    global _INDEX_CACHE, _INDEX_MTIME
+    global _INDEX_CACHE, _INDEX_MTIME, _PREFIX_MAP_CACHE
     _INDEX_CACHE = None
     _INDEX_MTIME = None
+    _PREFIX_MAP_CACHE = None
 
 
 def resolve_card_image_url(
@@ -115,9 +116,10 @@ def resolve_card_image_url(
     if sc and num:
         for prefix in _load_prefix_map().get(sc, []):
             for candidate_num in dict.fromkeys([norm_num, unpadded_num, num]):
-                fname = f"{prefix}{candidate_num}.webp"
-                if (CACHE_DIR / fname).exists():
-                    return f"/cards-img/{fname}"
+                for ext in ("webp", "png", "jpg"):
+                    fname = f"{prefix}{candidate_num}.{ext}"
+                    if (CACHE_DIR / fname).exists():
+                        return f"/cards-img/{fname}"
 
     for variant in name_variants:
         todo_id = _load_name_ids().get(variant)
@@ -132,4 +134,4 @@ def resolve_card_image_url(
 def count_cached_images() -> int:
     if not CACHE_DIR.exists():
         return 0
-    return len(list(CACHE_DIR.glob("*.webp")))
+    return sum(len(list(CACHE_DIR.glob(f"*.{ext}"))) for ext in ("webp", "png", "jpg"))

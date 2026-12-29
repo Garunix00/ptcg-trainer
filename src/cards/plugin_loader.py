@@ -869,6 +869,73 @@ def _install_engine_hooks() -> None:
         if getattr(mod, "trigger_attack_abilities", None) is prev_trigger_atk_b7:
             setattr(mod, "trigger_attack_abilities", wrapped_trigger_atk_b7)
 
+    # Official PTCG Setup Phase hook: Active Basic + optional Bench Basics from opening hand
+    def wrapped_run_start_stage(self):
+        from ptcg.core.action import PlayPokemonAction
+        from ptcg.core.reducer import (
+            choose_card_actions,
+            reduce_choose_card_actions,
+            reduce_play_pokemon_action,
+        )
+
+        for player in [self.gamestate.player1, self.gamestate.player2]:
+            self.gamestate.turn = player.id
+
+            # 1. Required: Choose 1 Basic Pokemon for the Active Spot
+            basic_pokemon = [
+                card
+                for card in player.hand
+                if isinstance(card, PokemonCard) and card.stage == Stage.BASIC
+            ]
+            active_actions = choose_card_actions(
+                player.id,
+                player.id,
+                1,
+                1,
+                basic_pokemon,
+                tips="The game start. You should choose 1 basic Pokemon and put it onto active spot.",
+            )
+            active_pick = yield from reduce_choose_card_actions(active_actions, self.gamestate)
+            reduce_play_pokemon_action(
+                PlayPokemonAction(player.id, active_pick[0], PokemonPosition.ACTIVE),
+                self.gamestate,
+            )
+
+            # 2. Optional: Place additional Basic Pokemon from opening hand onto the Bench
+            while len(player.bench) < int(getattr(player, "benchSize", 5)):
+                remaining_basics = [
+                    card
+                    for card in player.hand
+                    if isinstance(card, PokemonCard) and card.stage == Stage.BASIC
+                ]
+                if not remaining_basics:
+                    break
+                bench_actions = choose_card_actions(
+                    player.id,
+                    player.id,
+                    0,
+                    1,
+                    remaining_basics,
+                    indexed=True,
+                    tips=(
+                        f"Setup (Bench {len(player.bench)}/5): Choose a Basic Pokemon from your hand "
+                        "to place onto your Bench, or finish setup."
+                    ),
+                )
+                bench_pick = yield from reduce_choose_card_actions(bench_actions, self.gamestate)
+                if not bench_pick:
+                    break
+                reduce_play_pokemon_action(
+                    PlayPokemonAction(player.id, bench_pick[0], PokemonPosition.BENCH),
+                    self.gamestate,
+                )
+
+        self.start_stage = False
+        self._determine_first_player()
+        self._log_game_start()
+
+    PokemonTCG._run_start_stage = wrapped_run_start_stage
+
     _HOOKS_INSTALLED = True
 
 

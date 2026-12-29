@@ -137,6 +137,30 @@ class BaselineAgent:
         self.rng = random.Random(seed)
 
     def select_action_index(self, obs: dict[str, Any], info: dict[str, Any]) -> int:
+        avail_setup = info.get("raw_available_actions", [])
+        if info.get("is_choosing_card") and avail_setup and self.level != "random":
+            tips_s = str(getattr(info.get("prompt"), "tips", "") or "").lower()
+            if "setup (bench" in tips_s:
+                hold_in_hand = {
+                    "Meowth ex", "Mega Rayquaza ex", "Squawkabilly ex",
+                    "Fezandipiti ex", "Bloodmoon Ursaluna ex",
+                }
+                best_i, best_sc = 0, -1e9
+                for i, act in enumerate(avail_setup):
+                    chosen_c = getattr(act, "chosen", []) or []
+                    if not chosen_c:
+                        sc = 0.0
+                    else:
+                        mon = chosen_c[0]
+                        mname = str(getattr(mon, "name", ""))
+                        if mname in hold_in_hand:
+                            sc = -25.0
+                        else:
+                            hp = int(getattr(mon, "hp", 70) or 70)
+                            sc = 45.0 if hp <= 80 else 25.0
+                    if sc > best_sc:
+                        best_sc, best_i = sc, i
+                return best_i
         avail = info.get("raw_available_actions", [])
         n = len(avail)
         if n <= 1:
