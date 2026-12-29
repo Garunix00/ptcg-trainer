@@ -1,26 +1,28 @@
 # PTCG Trainer - Project Progress
 
-## Hardware Baseline
-- OS: Windows 11 | Python 3.12.4
-- CPU: Intel Core i3-1115G4 (2 physical cores / 4 logical threads)
-- RAM: 8 GB total (~1.12 GB free with normal apps open) | Disk: ~74.4 GB free
+## Stage 1: Engine Integration & Legal Pool (Completed)
+- Integrated `gemelom/ptcg-engine` (`external/ptcg-engine`, editable install) with an automated Windows backslash import patch (`scripts/stage1_patch_and_bench.py`).
+- Built TCGdex English H/I/J legal pool cache and set-code mapping (`scripts/build_legal_pool.py`, `scripts/build_set_code_map.py`).
 
-## Stage 1 (Completed)
-- Cloned `gemelom/ptcg-engine` into `external/ptcg-engine` (editable install) and patched Windows backslash import bug.
-- Verified `ptcg-engine` suite: 489/490 passing.
-- Cached TCGdex English H/I/J legal pool (3,381 printings / 1,459 unique legal names).
+## Phase 0: Architecture & Verification Gates (Completed)
+- Separated `SPEC_ONLY` specs from `ENGINE_VERIFIED` cards in `src/cards/verified_cards.json` and `src/cards/legal_pool.py`.
+- Enforced exact card matching and hard deck blocking for unverified cards, added `scripts/update_format.py`, and implemented 2026 TPCi Bo3 clock rules (50 min round, +3 extra turns, 15 min overtime cap).
 
-## Phase 0: Architecture & Truthfulness Cleanup (Completed)
-- Separated `SPEC_ONLY` specs from `ENGINE_VERIFIED` cards in `verified_cards.json` and `legal_pool.py`.
-- Eliminated substring-matching bugs, enforced hard deck blocking, added `private_notes/` to `.gitignore`, and built one-command `scripts/update_format.py`.
-- Implemented 2026 TPCi Bo3 clock rules (50 min round, +3 extra turns, 15 min overtime cap).
+## Stage 2: Playable Matchup Engine, AI & Core Coach (Completed)
+- Built clone-safe `src/cards/plugin_loader.py` with upstream rule fixes and verified Mega Lucario ex / Hariyama and Dragapult ex card implementations.
+- Verified stability via 100-game Dragapult mirror and 200-game Mega Lucario vs. Dragapult fuzz tests.
+- Implemented `EngineSession` & `BestOfThreeMatch` (Coaching-only deterministic Undo, JSON replay, masked observations), `BaselineAgent` (`random` / `basic` / `strong`), hypergeometric Live Coach (`analyze_live_position()`), and CLI trainer (`scripts/play_stage2.py`).
 
-## Stage 2: Playable Mega Lucario ex vs. Dragapult ex + Core Coach (Completed)
-- Batch 1: Clone-safe `src/cards/plugin_loader.py` + 7 upstream engine bug fixes (Munkidori, Dudunsparce, Dragapult ex simultaneous KO, Fezandipiti ex Cruel Arrow, Dunsparce, Buddy-Buddy Poffin, Crispin/Unfair Stamp determinism) + 21 verified cards.
-- Batch 2: Implemented 7 Dragapult + shared cards (Meowth ex, Shaymin, Rosa's Encouragement, Judge, Poke Pad, Crushing Hammer, Risky Ruins bench-entry hook); passed 100/100 Dragapult mirror fuzz games (36.28 games/sec, 37.4 MB RAM).
-- Batch 3: Implemented 11 Mega Lucario ex / Hariyama cards (including 3-prize Mega KO rule and evolution damage carryover hook); passed 200/200 matchup fuzz games (40.61 games/sec, 37.7 MB RAM).
-- Batch 4: Real `EngineSession` & `BestOfThreeMatch` (Coaching-only deterministic Undo, JSON replay, masked observations), `BaselineAgent` (random/basic/strong), live `analyze_live_position()` Coach with exact hypergeometric opponent threat & draw/prize odds, and interactive CLI (`scripts/play_stage2.py`).
+## Stage 3: Local Browser UI, Position Editor & Replay Hub (Completed)
+- **Playable Web UI (`/`):** PTCGL-style playmat with cached TCGdex artwork, Live Coach sidebar, effective attack damage previews, Regular vs. Coaching Undo, odds-hide switch, and Bo3 match flow.
+- **Board Position Editor (`/editor`):** Constructs real `StateChecker`-validated `ptcg-engine` states with presets, Live Coach analysis, and "Play From Here".
+- **Format Switcher & Replay Hub (`/hub`):** Supports `Standard 2026-27`, `Post-H Forecast`, and `Flowing Fists (Unreleased)`, deck legality checks, and step-by-step replay inspection/resume.
+- **Deck Importer (`/tools`):** TCG Live text import and offline RapidOCR screenshot import with card-by-card confirmation.
 
-## Next: Stage 3 (Awaiting Approval)
-- Upgrade `src/web/app.py` into a playable local browser match UI showing cached TCGdex card images, live Prize-Map/Threat Coach, Regular vs. Coaching Undo, and odds-hide switch.
-- Build real Board Position Editor (constructing true `ptcg-engine` states) and Format Switcher (`Standard 2026-27`, `Post-H Forecast`, `Flowing Fists Unreleased`).
+## Stage 4: Full 21-Deck Standard Meta Roster & Interactive UI Upgrades (Completed)
+- Completed all 7 card implementation batches covering **21 playable Standard meta decks**, including N's Zoroark ex, Basic Box (Mega Kangaskhan ex) with Area Zero 8-bench, Slowking, Mega Excadrill ex, Crustle, Ogerpon Meganium, Dragapult Dusknoir/Blaziken, Mega Rayquaza ex, Alakazam Dudunsparce, Talonflame Dusknoir, Hide 'n' Sneak, Team Rocket's Honchkrow, Festival Lead, Mega Sharpedo ex, Cynthia's Garchomp ex, Ethan's Typhlosion, Mega Venusaur ex, and Mega Starmie ex.
+- Added full-roster artwork cacher (`scripts/cache_all_deck_images.py`), official Active + Bench setup phase, Visual Card Picker with full-deck Prize Check, drag-and-drop hand play, click-to-act Pokémon menu, Click-to-Inspect card zoom modal (with attached cards & direct ability/attack triggers), coin flip graphic, and status/retreat-lock badges.
+
+## Stages 5–6: Search, Trainer & Drills (Baseline Completed)
+- Added hidden-information search, resumable trainer, and promotion gate (`src/ai/search.py`, `src/ai/trainer.py`).
+- Added expert registry, opening-hand/prize drills (`src/coach/drills.py`), and rotation diff tool (`scripts/rotation_diff.py`).

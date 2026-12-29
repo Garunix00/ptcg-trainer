@@ -1,0 +1,15 @@
+# Core web UI & API
+fastapi>=0.115.0
+uvicorn>=0.30.0
+pydantic>=2.10.0
+python-multipart>=0.0.9
+
+# Card catalog, artwork caching & offline deck OCR
+tcgdex-sdk>=2.3.0
+rapidocr-onnxruntime>=1.4.0
+pillow>=10.0.0
+numpy>=2.0.0
+
+# Utilities & testing
+psutil>=6.0.0
+pytest>=8.0.0
