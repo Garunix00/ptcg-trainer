@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -99,6 +100,200 @@ def prize_value_for_card(is_mega_ex: bool = False, is_ex: bool = False) -> int:
     if is_ex:
         return 2
     return 1
+
+
+PLAYABLE_DECKS: dict[str, dict[str, str]] = {
+    "mega_lucario_hariyama_las_vegas": {
+        "key": "mega_lucario_hariyama_las_vegas",
+        "label": "Mega Lucario ex / Hariyama",
+        "short": "Mega Lucario ex",
+        "archetype": "Mega Lucario ex / Hariyama",
+    },
+    "dragapult_ex_las_vegas": {
+        "key": "dragapult_ex_las_vegas",
+        "label": "Dragapult ex (Las Vegas H-I-J)",
+        "short": "Dragapult ex",
+        "archetype": "Dragapult ex",
+    },
+    "n_zoroark_ex": {
+        "key": "n_zoroark_ex",
+        "label": "N's Zoroark ex (TEF-POR)",
+        "short": "N's Zoroark ex",
+        "archetype": "N's Zoroark ex",
+    },
+    "basic_box": {
+        "key": "basic_box",
+        "label": "Basic Box (Mega Kangaskhan ex)",
+        "short": "Basic Box",
+        "archetype": "Basic Box (Mega Kangaskhan ex)",
+    },
+    "slowking": {
+        "key": "slowking",
+        "label": "Slowking (Seek Inspiration)",
+        "short": "Slowking",
+        "archetype": "Slowking",
+    },
+    "mega_excadrill_ex": {
+        "key": "mega_excadrill_ex",
+        "label": "Mega Excadrill ex (Metang / Genesect)",
+        "short": "Mega Excadrill ex",
+        "archetype": "Mega Excadrill ex",
+    },
+    "crustle": {
+        "key": "crustle",
+        "label": "Crustle (Mysterious Rock Inn Wall)",
+        "short": "Crustle",
+        "archetype": "Crustle",
+    },
+    "ogerpon_meganium": {
+        "key": "ogerpon_meganium",
+        "label": "Ogerpon Meganium (Forest of Vitality)",
+        "short": "Ogerpon Meganium",
+        "archetype": "Ogerpon Meganium",
+    },
+    "dragapult_dusknoir": {
+        "key": "dragapult_dusknoir",
+        "label": "Dragapult Dusknoir (Cursed Blast)",
+        "short": "Dragapult Dusknoir",
+        "archetype": "Dragapult Dusknoir",
+    },
+    "dragapult_blaziken": {
+        "key": "dragapult_blaziken",
+        "label": "Dragapult Blaziken (Seething Spirit)",
+        "short": "Dragapult Blaziken",
+        "archetype": "Dragapult Blaziken",
+    },
+    "mega_rayquaza_ex": {
+        "key": "mega_rayquaza_ex",
+        "label": "Mega Rayquaza ex (Legendary Pyroduct)",
+        "short": "Mega Rayquaza ex",
+        "archetype": "Mega Rayquaza ex",
+    },
+    "alakazam_dudunsparce": {
+        "key": "alakazam_dudunsparce",
+        "label": "Alakazam Dudunsparce (Powerful Hand)",
+        "short": "Alakazam Dudunsparce",
+        "archetype": "Alakazam Dudunsparce",
+    },
+    "talonflame_dusknoir": {
+        "key": "talonflame_dusknoir",
+        "label": "Talonflame Dusknoir (Ignition)",
+        "short": "Talonflame Dusknoir",
+        "archetype": "Talonflame Dusknoir",
+    },
+    "hide_n_sneak_dhelmise": {
+        "key": "hide_n_sneak_dhelmise",
+        "label": "Hide 'n' Sneak (Dhelmise)",
+        "short": "Dhelmise",
+        "archetype": "Hide 'n' Sneak (Dhelmise)",
+    },
+    "rockets_honchkrow": {
+        "key": "rockets_honchkrow",
+        "label": "Team Rocket's Honchkrow",
+        "short": "Rocket's Honchkrow",
+        "archetype": "Team Rocket's Honchkrow",
+    },
+    "festival_lead": {
+        "key": "festival_lead",
+        "label": "Festival Lead (Dipplin / Thwackey)",
+        "short": "Festival Lead",
+        "archetype": "Festival Lead",
+    },
+    "mega_sharpedo_ex": {
+        "key": "mega_sharpedo_ex",
+        "label": "Mega Sharpedo ex (Toxtricity / Pecharunt)",
+        "short": "Mega Sharpedo ex",
+        "archetype": "Mega Sharpedo ex",
+    },
+    "cynthias_garchomp_ex": {
+        "key": "cynthias_garchomp_ex",
+        "label": "Cynthia's Garchomp ex (Roserade)",
+        "short": "Cynthia's Garchomp",
+        "archetype": "Cynthia's Garchomp ex",
+    },
+    "ethans_typhlosion": {
+        "key": "ethans_typhlosion",
+        "label": "Ethan's Typhlosion (Buddy Blast)",
+        "short": "Ethan's Typhlosion",
+        "archetype": "Ethan's Typhlosion",
+    },
+    "mega_venusaur_ex": {
+        "key": "mega_venusaur_ex",
+        "label": "Mega Venusaur ex (Solar Transfer)",
+        "short": "Mega Venusaur ex",
+        "archetype": "Mega Venusaur ex",
+    },
+    "mega_starmie_ex": {
+        "key": "mega_starmie_ex",
+        "label": "Mega Starmie ex (Salvatore / Mega Froslass)",
+        "short": "Mega Starmie ex",
+        "archetype": "Mega Starmie ex",
+    },
+}
+
+
+def _norm_deck_token(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", (text or "").lower())
+
+
+def resolve_deck_key_from_name(
+    deck_name: str,
+    fallback: str | None = "mega_lucario_hariyama_las_vegas",
+) -> str:
+    """Resolve a deck key or display name to one of the 21 PLAYABLE_DECKS keys.
+
+    When ``fallback is None`` (strict mode, e.g. CLI arguments), raises
+    ``ValueError`` on blank, unmatched, or ambiguous substring inputs.
+    """
+    raw = (deck_name or "").strip()
+    if not raw:
+        if fallback is None:
+            raise ValueError("Deck name cannot be empty.")
+        return fallback
+    low = raw.lower()
+    norm = _norm_deck_token(raw)
+
+    # 1. Exact match on key, label, archetype, or short name
+    for key, meta in PLAYABLE_DECKS.items():
+        for field_val in (key, meta["label"], meta["archetype"], meta["short"]):
+            if low == field_val.lower() or (norm and norm == _norm_deck_token(field_val)):
+                return key
+
+    # 2. Substring match across label / archetype / short / spaced key
+    matched_keys: list[tuple[str, int]] = []
+    for key, meta in PLAYABLE_DECKS.items():
+        candidates = (
+            meta["label"].lower(),
+            meta["archetype"].lower(),
+            meta["short"].lower(),
+            key.replace("_", " ").lower(),
+        )
+        key_best = 0
+        for cand in candidates:
+            if not cand:
+                continue
+            if cand in low or low in cand:
+                if len(cand) > key_best:
+                    key_best = len(cand)
+        if key_best > 0:
+            matched_keys.append((key, key_best))
+
+    if fallback is None:
+        if not matched_keys:
+            raise ValueError(
+                f"Unknown deck {deck_name!r}. Valid keys: {', '.join(PLAYABLE_DECKS.keys())}"
+            )
+        if len(matched_keys) > 1:
+            cand_list = ", ".join(k for k, _ in matched_keys)
+            raise ValueError(
+                f"Ambiguous deck {deck_name!r}; matches multiple decks: {cand_list}"
+            )
+        return matched_keys[0][0]
+
+    if matched_keys:
+        best_key = max(matched_keys, key=lambda item: item[1])[0]
+        return best_key
+    return fallback
 
 
 def load_config_deck_lines(deck_key: str, deck_file: Path | None = None) -> tuple[list[str], dict[str, int]]:

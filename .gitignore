@@ -12,6 +12,7 @@ external/
 data/models/
 data/positions/
 data/saved_games/
+data/benchmarks/
 *.egg-info/
 ptcg-trainer-*.txt
 ptcg-trainer-*.zip

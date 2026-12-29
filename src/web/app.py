@@ -21,6 +21,13 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from src.ai import benchmark_matrix as _benchmark_matrix
+from src.ai.benchmark_matrix import (
+    BenchmarkCorruptError,
+    BenchmarkValidationError,
+    list_benchmark_runs,
+    load_benchmark_summary,
+)
 from src.coach.prize_map import PokemonSlot, evaluate_board_denial
 from src.coach.threat_estimator import estimate_opponent_threats
 from src.deck_io.importer import (
@@ -46,6 +53,8 @@ app = FastAPI(title="PTCG Trainer Local UI")
 
 CACHE_DIR = ROOT / "data" / "tcgdex_cache"
 CACHE_DIR.mkdir(parents=True, exist_ok=True)
+_DEFAULT_BENCHMARKS_DIR = _benchmark_matrix.BENCHMARKS_DIR
+BENCHMARKS_DIR = _DEFAULT_BENCHMARKS_DIR
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 STATIC_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -581,3 +590,26 @@ def api_replay_resume(req: ReplayResumeRequest) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def _active_benchmarks_dir() -> Path:
+    if BENCHMARKS_DIR != _DEFAULT_BENCHMARKS_DIR:
+        return BENCHMARKS_DIR
+    return _benchmark_matrix.BENCHMARKS_DIR
+
+
+@app.get("/api/benchmarks")
+def api_list_benchmarks() -> dict[str, Any]:
+    return {"benchmarks": list_benchmark_runs(_active_benchmarks_dir())}
+
+
+@app.get("/api/benchmarks/{run_id}")
+def api_get_benchmark(run_id: str) -> dict[str, Any]:
+    try:
+        return load_benchmark_summary(run_id, _active_benchmarks_dir())
+    except BenchmarkValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except BenchmarkCorruptError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc

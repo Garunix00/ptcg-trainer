@@ -454,6 +454,17 @@ class BaselineAgent:
         # Pre-attack setup actions (all < 600 so they never override a game-winning attack)
         if cls_name == "UseAbilityAction":
             ab_name = getattr(getattr(action, "ability", None), "name", "")
+            # Only activate Academy at Night when Slowking can immediately Seek Inspiration, preventing empty-deck loops.
+            if ab_name == "Academy at Night":
+                active_name = my_active.get("name", "") if my_active else ""
+                has_seek_inspiration = any(
+                    type(a).__name__ == "AttackAction"
+                    and getattr(getattr(a, "attack", None), "name", "") == "Seek Inspiration"
+                    for a in avail
+                )
+                if active_name == "Slowking" and has_seek_inspiration:
+                    return 190.0
+                return -25.0
             if ab_name in ("Flip the Script", "Lunar Cycle", "Recon Directive"):
                 return 260.0
             if ab_name == "Adrena-Brain":
