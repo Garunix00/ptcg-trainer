@@ -121,6 +121,12 @@ def _is_bench_protected_from_attack_damage(target: PokemonCard, defender_player)
     )
     if has_shaymin and target.pokemonType == PokemonType.NORMAL and target.pokemonRule == PokemonRule.NONE:
         return True
+    has_rabsca = any(
+        getattr(m, "has_spherical_shield", False)
+        for m in list(defender_player.active) + list(defender_player.bench)
+    )
+    if has_rabsca:
+        return True
     return False
 
 

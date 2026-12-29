@@ -105,6 +105,24 @@ PLAYABLE_DECKS: dict[str, dict[str, str]] = {
         "short": "Dhelmise",
         "archetype": "Hide 'n' Sneak (Dhelmise)",
     },
+    "rockets_honchkrow": {
+        "key": "rockets_honchkrow",
+        "label": "Team Rocket's Honchkrow",
+        "short": "Rocket's Honchkrow",
+        "archetype": "Team Rocket's Honchkrow",
+    },
+    "festival_lead": {
+        "key": "festival_lead",
+        "label": "Festival Lead (Dipplin / Thwackey)",
+        "short": "Festival Lead",
+        "archetype": "Festival Lead",
+    },
+    "mega_sharpedo_ex": {
+        "key": "mega_sharpedo_ex",
+        "label": "Mega Sharpedo ex (Toxtricity / Pecharunt)",
+        "short": "Mega Sharpedo ex",
+        "archetype": "Mega Sharpedo ex",
+    },
 }
 
 

@@ -110,6 +110,7 @@ def load_config_deck_lines(deck_key: str, deck_file: Path | None = None) -> tupl
         ROOT / "config" / "decks" / "stage4_batch3.json",
         ROOT / "config" / "decks" / "stage4_batch4.json",
         ROOT / "config" / "decks" / "stage4_batch5.json",
+        ROOT / "config" / "decks" / "stage4_batch6.json",
     ]
     data = None
     for path in candidates:

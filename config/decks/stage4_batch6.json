@@ -1,0 +1,422 @@
+{
+  "rockets_honchkrow": {
+    "archetype": "Team Rocket's Honchkrow",
+    "reference": "Stage 4 Batch 6 - Standard H-I-J",
+    "cards": [
+      [
+        "4",
+        "Team Rocket's Murkrow",
+        "DRI",
+        "127"
+      ],
+      [
+        "3",
+        "Team Rocket's Honchkrow",
+        "ASC",
+        "127"
+      ],
+      [
+        "2",
+        "Team Rocket's Porygon",
+        "DRI",
+        "153"
+      ],
+      [
+        "1",
+        "Team Rocket's Porygon2",
+        "DRI",
+        "154"
+      ],
+      [
+        "2",
+        "Team Rocket's Articuno",
+        "DRI",
+        "51"
+      ],
+      [
+        "4",
+        "Team Rocket's Archer",
+        "DRI",
+        "170"
+      ],
+      [
+        "4",
+        "Team Rocket's Ariana",
+        "DRI",
+        "171"
+      ],
+      [
+        "4",
+        "Team Rocket's Petrel",
+        "DRI",
+        "176"
+      ],
+      [
+        "4",
+        "Team Rocket's Proton",
+        "DRI",
+        "177"
+      ],
+      [
+        "4",
+        "Team Rocket's Giovanni",
+        "DRI",
+        "174"
+      ],
+      [
+        "4",
+        "Team Rocket's Transceiver",
+        "DRI",
+        "178"
+      ],
+      [
+        "4",
+        "Roto-Stick",
+        "PRE",
+        "127"
+      ],
+      [
+        "3",
+        "Night Stretcher",
+        "ASC",
+        "196"
+      ],
+      [
+        "3",
+        "Poké Pad",
+        "POR",
+        "81"
+      ],
+      [
+        "1",
+        "Ultra Ball",
+        "MEG",
+        "131"
+      ],
+      [
+        "1",
+        "Miracle Headset",
+        "SSP",
+        "183"
+      ],
+      [
+        "1",
+        "Brave Bangle",
+        "WHT",
+        "80"
+      ],
+      [
+        "3",
+        "Team Rocket's Factory",
+        "DRI",
+        "173"
+      ],
+      [
+        "4",
+        "Team Rocket's Energy",
+        "DRI",
+        "182"
+      ],
+      [
+        "4",
+        "Ignition Energy",
+        "WHT",
+        "86"
+      ]
+    ]
+  },
+  "festival_lead": {
+    "archetype": "Festival Lead",
+    "reference": "Stage 4 Batch 6 - Standard H-I-J",
+    "cards": [
+      [
+        "2",
+        "Applin",
+        "TWM",
+        "17"
+      ],
+      [
+        "2",
+        "Applin",
+        "TWM",
+        "126"
+      ],
+      [
+        "3",
+        "Dipplin",
+        "TWM",
+        "18"
+      ],
+      [
+        "3",
+        "Grookey",
+        "TWM",
+        "14"
+      ],
+      [
+        "4",
+        "Thwackey",
+        "TWM",
+        "15"
+      ],
+      [
+        "2",
+        "Goldeen",
+        "TWM",
+        "44"
+      ],
+      [
+        "1",
+        "Seaking",
+        "PRE",
+        "21"
+      ],
+      [
+        "1",
+        "Rellor",
+        "TEF",
+        "23"
+      ],
+      [
+        "1",
+        "Rabsca",
+        "TEF",
+        "24"
+      ],
+      [
+        "1",
+        "Shaymin",
+        "DRI",
+        "10"
+      ],
+      [
+        "4",
+        "Lillie's Determination",
+        "MEG",
+        "119"
+      ],
+      [
+        "2",
+        "Boss's Orders",
+        "MEG",
+        "114"
+      ],
+      [
+        "2",
+        "Gladion's Final Battle",
+        "PBL",
+        "77"
+      ],
+      [
+        "1",
+        "Kieran",
+        "TWM",
+        "154"
+      ],
+      [
+        "1",
+        "Lana's Aid",
+        "TWM",
+        "155"
+      ],
+      [
+        "4",
+        "Buddy-Buddy Poffin",
+        "TEF",
+        "144"
+      ],
+      [
+        "4",
+        "Poké Pad",
+        "POR",
+        "81"
+      ],
+      [
+        "3",
+        "Ultra Ball",
+        "MEG",
+        "131"
+      ],
+      [
+        "2",
+        "Night Stretcher",
+        "ASC",
+        "196"
+      ],
+      [
+        "1",
+        "Switch",
+        "MEG",
+        "130"
+      ],
+      [
+        "1",
+        "Tool Scrapper",
+        "ASC",
+        "212"
+      ],
+      [
+        "1",
+        "Secret Box",
+        "TWM",
+        "163"
+      ],
+      [
+        "2",
+        "Air Balloon",
+        "ASC",
+        "181"
+      ],
+      [
+        "2",
+        "Brave Bangle",
+        "WHT",
+        "80"
+      ],
+      [
+        "4",
+        "Festival Grounds",
+        "TWM",
+        "149"
+      ],
+      [
+        "1",
+        "Forest of Vitality",
+        "MEG",
+        "117"
+      ],
+      [
+        "3",
+        "Growing Grass Energy",
+        "POR",
+        "86"
+      ],
+      [
+        "2",
+        "Basic Grass Energy",
+        "MEE",
+        "9"
+      ]
+    ]
+  },
+  "mega_sharpedo_ex": {
+    "archetype": "Mega Sharpedo ex",
+    "reference": "Stage 4 Batch 6 - Standard H-I-J",
+    "cards": [
+      [
+        "3",
+        "Carvanha",
+        "PFL",
+        "60"
+      ],
+      [
+        "4",
+        "Mega Sharpedo ex",
+        "PFL",
+        "61"
+      ],
+      [
+        "3",
+        "Pecharunt ex",
+        "SFA",
+        "39"
+      ],
+      [
+        "2",
+        "Toxel",
+        "PFL",
+        "67"
+      ],
+      [
+        "2",
+        "Toxtricity",
+        "PFL",
+        "68"
+      ],
+      [
+        "2",
+        "Munkidori",
+        "TWM",
+        "95"
+      ],
+      [
+        "2",
+        "Tatsugiri",
+        "TWM",
+        "131"
+      ],
+      [
+        "1",
+        "Fezandipiti ex",
+        "ASC",
+        "142"
+      ],
+      [
+        "4",
+        "Lillie's Determination",
+        "MEG",
+        "119"
+      ],
+      [
+        "4",
+        "Boss's Orders",
+        "MEG",
+        "114"
+      ],
+      [
+        "3",
+        "Judge",
+        "POR",
+        "76"
+      ],
+      [
+        "1",
+        "Team Rocket's Petrel",
+        "DRI",
+        "176"
+      ],
+      [
+        "4",
+        "Buddy-Buddy Poffin",
+        "TEF",
+        "144"
+      ],
+      [
+        "4",
+        "Poké Pad",
+        "POR",
+        "81"
+      ],
+      [
+        "4",
+        "Ultra Ball",
+        "MEG",
+        "131"
+      ],
+      [
+        "1",
+        "Unfair Stamp",
+        "TWM",
+        "165"
+      ],
+      [
+        "3",
+        "Binding Mochi",
+        "PRE",
+        "95"
+      ],
+      [
+        "4",
+        "Team Rocket's Watchtower",
+        "DRI",
+        "180"
+      ],
+      [
+        "9",
+        "Basic Darkness Energy",
+        "MEE",
+        "15"
+      ]
+    ]
+  }
+}

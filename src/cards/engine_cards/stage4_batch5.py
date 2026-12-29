@@ -144,6 +144,27 @@ def is_damage_counters_blocked(target: PokemonCard, state, from_ability: bool = 
         return True
     if target.position == PokemonPosition.BENCH and has_battle_cage_in_play(state):
         return True
+    if not from_ability:
+        owner = next(
+            (pl for pl in (state.player1, state.player2) if target in pl.active or target in pl.bench),
+            None,
+        )
+        if owner is not None:
+            owner_mons = list(owner.active) + list(owner.bench)
+            if target.position == PokemonPosition.BENCH and any(
+                getattr(m, "has_spherical_shield", False) and not is_pokemon_ability_suppressed(m, state)
+                for m in owner_mons
+            ):
+                return True
+            if (
+                str(getattr(target, "name", "")).startswith("Team Rocket's ")
+                and getattr(target, "stage", None) == Stage.BASIC
+                and any(
+                    getattr(m, "has_repelling_veil", False) and not is_pokemon_ability_suppressed(m, state)
+                    for m in owner_mons
+                )
+            ):
+                return True
     return False
 
 

@@ -682,6 +682,101 @@ def _install_engine_hooks() -> None:
         if getattr(mod, "reduce_evolve_pokemon_action", None) is prev_evolve_b5:
             setattr(mod, "reduce_evolve_pokemon_action", wrapped_evolve_b5)
 
+    # Stage 4 Batch 6 hooks: Brave Bangle, Gladion's Final Battle, Team Rocket KO/Supporter tracking, universal Torment lock
+    from ptcg.core.action import UseSupporterAction
+    from src.cards.engine_cards.stage4_batch4 import has_rule_box
+    from src.cards.engine_cards.stage4_batch6 import is_team_rockets_pokemon, is_team_rockets_supporter
+
+    prev_trigger_atk_b6 = ptcg_ability_handler.trigger_attack_abilities
+    prev_next_turn_b6 = ptcg_utils.next_turn
+    prev_ko_b6 = ptcg_reducer._handle_knockout
+    prev_player_actions_b6 = Player.get_actions
+    prev_record_action_b6 = Player.record_action
+
+    def wrapped_trigger_atk_b6(action, state):
+        prev_trigger_atk_b6(action, state)
+        if (
+            isinstance(action, AttackAction)
+            and action.target in ptcg_utils.opponent_active(state)
+            and action.attack.damage > 0
+            and not has_rule_box(action.source)
+        ):
+            cur_p = ptcg_utils.current_player(state)
+            nrb_bonus = int(getattr(cur_p, "non_rulebox_damage_bonus", 0))
+            if nrb_bonus > 0:
+                action.attack.damage += nrb_bonus
+            if (
+                getattr(action.target, "pokemonType", None) == PokemonType.EX
+                and not ptcg_utils.is_tools_suppressed(state)
+            ):
+                for att in getattr(action.source, "attachment", []):
+                    bb = int(getattr(att, "brave_bangle_bonus", 0))
+                    if bb > 0:
+                        action.attack.damage += bb
+
+    def wrapped_next_turn_b6(state):
+        player = ptcg_utils.current_player(state)
+        player.non_rulebox_damage_bonus = 0
+        player.team_rocket_ko_last_turn = False
+        player.team_rocket_supporter_played = False
+        player._proton_used_t0 = False
+        prev_next_turn_b6(state)
+
+    def wrapped_ko_b6(target, attacker, opponent, state):
+        if is_team_rockets_pokemon(target):
+            opponent.team_rocket_ko_last_turn = True
+        yield from prev_ko_b6(target, attacker, opponent, state)
+
+    def wrapped_record_action_b6(self, action):
+        if isinstance(action, UseSupporterAction) and is_team_rockets_supporter(getattr(action, "source", None)):
+            self.team_rocket_supporter_played = True
+        return prev_record_action_b6(self, action)
+
+    def wrapped_player_actions_b6(self, state):
+        actions = prev_player_actions_b6(self, state)
+        # Allow Turn-0 going-first Supporters (e.g., Team Rocket's Proton DRI-177) even when supporterPlayedTurn is True
+        if self.firstTurn and getattr(state, "turn_number", 0) == 0 and self.supporterPlayedTurn:
+            existing_sources = {getattr(a, "source", None) for a in actions if isinstance(a, UseSupporterAction)}
+            extra_supps = []
+            for card in self.hand:
+                if getattr(card, "id", "") == "DRI-177" and card not in existing_sources:
+                    extra_supps.extend(card.get_actions(state))
+            if extra_supps:
+                if actions and type(actions[-1]).__name__ == "PassTurn":
+                    actions = actions[:-1] + extra_supps + [actions[-1]]
+                else:
+                    actions = actions + extra_supps
+        # Enforce universal attack-name lock (e.g. Murkrow's Torment on any Pokemon)
+        if self.active:
+            act_mon = self.active[0]
+            lock_name = getattr(act_mon, "_locked_attack_name", None)
+            lock_turn = getattr(act_mon, "_locked_attack_turn", None)
+            if lock_name and lock_turn == state.turn_number:
+                actions = [
+                    a
+                    for a in actions
+                    if not (isinstance(a, AttackAction) and a.source is act_mon and a.attack.name == lock_name)
+                ]
+        return actions
+
+    ptcg_ability_handler.trigger_attack_abilities = wrapped_trigger_atk_b6
+    ptcg_utils.next_turn = wrapped_next_turn_b6
+    ptcg_reducer._handle_knockout = wrapped_ko_b6
+    Player.record_action = wrapped_record_action_b6
+    Player.get_actions = wrapped_player_actions_b6
+
+    for mod_name, mod in list(sys.modules.items()):
+        if mod is None:
+            continue
+        if not (mod_name.startswith("ptcg.") or mod_name.startswith("src.cards.engine_cards.")):
+            continue
+        if getattr(mod, "trigger_attack_abilities", None) is prev_trigger_atk_b6:
+            setattr(mod, "trigger_attack_abilities", wrapped_trigger_atk_b6)
+        if getattr(mod, "next_turn", None) is prev_next_turn_b6:
+            setattr(mod, "next_turn", wrapped_next_turn_b6)
+        if getattr(mod, "_handle_knockout", None) is prev_ko_b6:
+            setattr(mod, "_handle_knockout", wrapped_ko_b6)
+
     _HOOKS_INSTALLED = True
 
 
@@ -854,6 +949,38 @@ def register_trainer_cards(force: bool = False) -> None:
         TWM141BloodmoonUrsalunaEXFixed,
         TWM167LegacyEnergy,
         WHT086IgnitionEnergy,
+    )
+    from src.cards.engine_cards.stage4_batch6 import (
+        ASC127TeamRocketsHonchkrow,
+        ASC212ToolScrapper,
+        DRI051TeamRocketsArticuno,
+        DRI127TeamRocketsMurkrow,
+        DRI153TeamRocketsPorygon,
+        DRI154TeamRocketsPorygon2,
+        DRI170TeamRocketsArcher,
+        DRI171TeamRocketsAriana,
+        DRI173TeamRocketsFactory,
+        DRI174TeamRocketsGiovanni,
+        DRI177TeamRocketsProton,
+        DRI182TeamRocketsEnergy,
+        PBL077GladionsFinalBattle,
+        PFL060Carvanha,
+        PFL061MegaSharpedoEX,
+        PFL067Toxel,
+        PFL068Toxtricity,
+        PRE021Seaking,
+        PRE127RotoStick,
+        SSP183MiracleHeadset,
+        TEF023Rellor,
+        TEF024Rabsca,
+        TWM014Grookey,
+        TWM015Thwackey,
+        TWM017Applin,
+        TWM018Dipplin,
+        TWM044Goldeen,
+        TWM126Applin,
+        TWM154Kieran,
+        WHT080BraveBangle,
     )
     from src.cards.engine_cards.stage4_nzoroark import (
         ASC155NsZekrom,
@@ -1036,6 +1163,37 @@ def register_trainer_cards(force: bool = False) -> None:
         TEF147ExplorersGuidance,
         PBL078Gwynn,
         TWM167LegacyEnergy,
+        # Stage 4 Batch 6: Team Rocket's Honchkrow, Festival Lead, Mega Sharpedo ex
+        DRI127TeamRocketsMurkrow,
+        ASC127TeamRocketsHonchkrow,
+        DRI153TeamRocketsPorygon,
+        DRI154TeamRocketsPorygon2,
+        DRI051TeamRocketsArticuno,
+        DRI170TeamRocketsArcher,
+        DRI171TeamRocketsAriana,
+        DRI177TeamRocketsProton,
+        DRI174TeamRocketsGiovanni,
+        PRE127RotoStick,
+        SSP183MiracleHeadset,
+        WHT080BraveBangle,
+        DRI173TeamRocketsFactory,
+        DRI182TeamRocketsEnergy,
+        TWM017Applin,
+        TWM126Applin,
+        TWM018Dipplin,
+        TWM014Grookey,
+        TWM015Thwackey,
+        TWM044Goldeen,
+        PRE021Seaking,
+        TEF023Rellor,
+        TEF024Rabsca,
+        PBL077GladionsFinalBattle,
+        TWM154Kieran,
+        ASC212ToolScrapper,
+        PFL060Carvanha,
+        PFL061MegaSharpedoEX,
+        PFL067Toxel,
+        PFL068Toxtricity,
     ):
         _register_class(cls)
 
