@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PTCG Trainer - Local Playmat & Live Coach</title>
-  <link rel="stylesheet" href="/static/styles.css?v=8" />
+  <link rel="stylesheet" href="/static/styles.css?v=9" />
 </head>
 <body>
   <header class="topbar">
@@ -267,6 +267,16 @@
     </div>
   </div>
 
+
+  <div id="coinFlipModal" class="modal-backdrop coin-backdrop">
+    <div class="coin-card">
+      <div class="coin-disc" id="coinDisc">COIN</div>
+      <div id="coinResultTitle" class="coin-title">HEADS</div>
+      <div id="coinResultText" class="coin-sub"></div>
+      <button id="btnCloseCoin" class="primary" style="margin-top:10px;">Continue</button>
+    </div>
+  </div>
+
   <div id="cardInspectModal" class="modal-backdrop">
     <div class="modal-card inspect-modal-card">
       <div class="panel-header">
@@ -293,6 +303,6 @@
       if (el) { el.style.color = '#fca5a5'; el.textContent = 'JS Error: ' + e.message + ' @ line ' + e.lineno + ':' + e.colno; }
     });
   </script>
-  <script src="/static/app.js?v=8" onerror="var el=document.getElementById('uiMsg'); if(el){el.style.color='#fca5a5'; el.textContent='Failed to load /static/app.js';}"></script>
+  <script src="/static/app.js?v=9" onerror="var el=document.getElementById('uiMsg'); if(el){el.style.color='#fca5a5'; el.textContent='Failed to load /static/app.js';}"></script>
 </body>
 </html>

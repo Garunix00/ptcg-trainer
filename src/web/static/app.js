@@ -4,6 +4,7 @@ let busy = false;
 let inspectCardsRegistry = [];
 let pickerSelectedUids = [];
 let activeDragHandIdx = null;
+let lastShownCoinTurnKey = null;
 function registerInspectCard(obj) { inspectCardsRegistry.push(obj); return inspectCardsRegistry.length - 1; }
 
 function setUiMsg(msg, isError) {
@@ -202,7 +203,7 @@ function closeCardInspector() {
   if (m) m.classList.remove("open");
 }
 
-async function openCardInspector(inspectId) {
+async function openCardInspector(inspectId, boardCtx) {
   const entry = inspectCardsRegistry[inspectId];
   if (!entry || !entry.card) return;
   const c = entry.card;
@@ -248,13 +249,49 @@ async function openCardInspector(inspectId) {
       const statusTxt = conds.length ? conds.join(", ") : "None";
       const eTxt = (c.energy || []).length ? c.energy.join(", ") : "None";
       const tTxt = (c.tool || []).length ? c.tool.join(", ") : "None";
+      const attList = c.attachments || [];
+      let attChipsHtml = "";
+      if (attList.length) {
+        attChipsHtml = `<div class="inspect-att-grid">` + attList.map((att) => {
+          const aId = registerInspectCard({ kind: "card", card: att });
+          const img = att.image_url ? `<img src="${escapeHtml(att.image_url)}" alt="${escapeHtml(att.name)}" />` : "";
+          return `<div class="inspect-att-chip" onclick="openCardInspector(${aId})">${img}<span>${escapeHtml(att.name)} <small style="color:#94a3b8;">(${escapeHtml(att.kind)})</small></span></div>`;
+        }).join("") + `</div>`;
+      }
+      let actBtnsHtml = "";
+      const inter = currentState && currentState.interactive;
+      if (boardCtx && inter && !(currentState && currentState.is_choosing_card)) {
+        const btns = [];
+        if (boardCtx.zone === "active") {
+          const ai = inter.active || {};
+          (ai.abilities || []).forEach((ab) => {
+            btns.push(`<button class="act-btn cat-ability" onclick="closeCardInspector(); sendAction(${ab.index});">Use Ability: ${escapeHtml(ab.name)}</button>`);
+          });
+          (ai.attacks || []).forEach((a) => {
+            btns.push(`<button class="act-btn cat-attack" onclick="closeCardInspector(); sendAction(${a.index});">Attack: ${escapeHtml(a.label)}</button>`);
+          });
+          if (ai.retreat !== null && ai.retreat !== undefined) {
+            btns.push(`<button class="act-btn cat-pass" onclick="closeCardInspector(); sendAction(${ai.retreat});">Retreat</button>`);
+          }
+        } else if (boardCtx.zone === "bench") {
+          const bi = (inter.bench || {})[String(boardCtx.slot)];
+          (bi && bi.abilities ? bi.abilities : []).forEach((ab) => {
+            btns.push(`<button class="act-btn cat-ability" onclick="closeCardInspector(); sendAction(${ab.index});">Use Ability: ${escapeHtml(ab.name)}</button>`);
+          });
+        }
+        if (btns.length) {
+          actBtnsHtml = `<div class="inspect-actions-row">${btns.join("")}</div>`;
+        }
+      }
       sections += `
         <div class="inspect-section">
-          <div class="inspect-section-title">Live Board Status</div>
+          <div class="inspect-section-title">Live Board Status & Attachments</div>
           <div class="inspect-text">HP: <b>${c.hp}/${c.max_hp}</b> (${c.damage > 0 ? c.damage + " damage" : "Full HP"})
 Status: <b>${escapeHtml(statusTxt)}</b>
 Energy: ${escapeHtml(eTxt)}
 Tools: ${escapeHtml(tTxt)}</div>
+          ${attChipsHtml}
+          ${actBtnsHtml}
         </div>
       `;
     }
@@ -369,6 +406,8 @@ function renderState(st) {
   if (btnConf) btnConf.addEventListener("click", confirmVisualPicker);
   const btnDec = document.getElementById("btnPickerDecline");
   if (btnDec) btnDec.addEventListener("click", declineVisualPicker);
+  const btnCloseCoin = document.getElementById("btnCloseCoin");
+  if (btnCloseCoin) btnCloseCoin.addEventListener("click", () => { document.getElementById("coinFlipModal").classList.remove("open"); });
   const btnClosePm = document.getElementById("btnClosePokeMenu");
   if (btnClosePm) btnClosePm.addEventListener("click", closePokeMenu);
   const pmEl = document.getElementById("pokeMenuModal");
@@ -533,6 +572,13 @@ function renderState(st) {
     .map((e) => `<div class="log-line log-${escapeHtml(e.actor)}">[${escapeHtml(e.actor)}] ${escapeHtml(e.text)}</div>`)
     .join("");
   logEl.scrollTop = logEl.scrollHeight;
+  if (st.last_coin_flip) {
+    const cKey = st.last_coin_flip.turn + "|" + st.last_coin_flip.text;
+    if (cKey !== lastShownCoinTurnKey) {
+      lastShownCoinTurnKey = cKey;
+      showCoinFlipModal(st.last_coin_flip);
+    }
+  }
   if (st.card_picker && !st.done) {
     openVisualPicker(st.card_picker);
   } else {
@@ -977,41 +1023,17 @@ function closePokeMenu() {
 }
 
 function onYourPokemonClick(zone, slot, inspectId) {
-  const inter = currentState && currentState.interactive;
-  if (!inter || (currentState && currentState.is_choosing_card)) {
-    openCardInspector(inspectId);
-    return;
-  }
-  const btns = [];
-  if (zone === "active") {
-    const ai = inter.active || {};
-    (ai.attacks || []).forEach((a) => {
-      btns.push(`<button class="poke-menu-btn act-btn cat-attack" onclick="closePokeMenu(); sendAction(${a.index});">Attack: ${escapeHtml(a.label)}</button>`);
-    });
-    (ai.abilities || []).forEach((ab) => {
-      btns.push(`<button class="poke-menu-btn act-btn cat-ability" onclick="closePokeMenu(); sendAction(${ab.index});">Ability: ${escapeHtml(ab.name)}</button>`);
-    });
-    if (ai.retreat !== null && ai.retreat !== undefined) {
-      btns.push(`<button class="poke-menu-btn act-btn cat-pass" onclick="closePokeMenu(); sendAction(${ai.retreat});">Retreat Active Pokemon</button>`);
-    }
-  } else {
-    const bi = (inter.bench || {})[String(slot)];
-    if (bi && bi.abilities) {
-      bi.abilities.forEach((ab) => {
-        btns.push(`<button class="poke-menu-btn act-btn cat-ability" onclick="closePokeMenu(); sendAction(${ab.index});">Ability: ${escapeHtml(ab.name)}</button>`);
-      });
-    }
-  }
+  openCardInspector(inspectId, { zone: zone, slot: slot });
+}
 
-  // If this Pokemon has no direct actions right now, jump straight to Card Inspector!
-  if (!btns.length) {
-    openCardInspector(inspectId);
-    return;
-  }
-
-  btns.push(`<button class="poke-menu-btn" onclick="closePokeMenu(); openCardInspector(${inspectId});">Inspect Card (Zoom)</button>`);
-  const entry = inspectCardsRegistry[inspectId];
-  document.getElementById("pokeMenuTitle").textContent = entry && entry.card ? entry.card.name : "Pokemon Actions";
-  document.getElementById("pokeMenuBody").innerHTML = btns.join("");
-  document.getElementById("pokeMenuModal").classList.add("open");
+function showCoinFlipModal(flip) {
+  const modal = document.getElementById("coinFlipModal");
+  if (!modal) return;
+  const first = (flip.results && flip.results[0]) || "HEADS";
+  const disc = document.getElementById("coinDisc");
+  disc.textContent = flip.summary || first;
+  disc.className = "coin-disc" + (first === "TAILS" ? " tails" : "");
+  document.getElementById("coinResultTitle").textContent = flip.summary || first;
+  document.getElementById("coinResultText").textContent = flip.text || "";
+  modal.classList.add("open");
 }
