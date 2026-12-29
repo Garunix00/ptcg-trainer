@@ -273,6 +273,7 @@ def _extract_coin_flips(
         if not re.match(r"^\s*coin\s+flip:\s*(heads|tails)\.?\s*$", str(ev), flags=re.IGNORECASE)
         and (
             "opening coin flip" in str(ev).lower()
+            or "confusion:" in str(ev).lower()
             or "goes first" in str(ev).lower()
             or "will go first" in str(ev).lower()
             or "flipped" in str(ev).lower()
@@ -566,6 +567,9 @@ class WebMatchManager:
                 or "opening coin flip" in low
                 or "will go first" in low
                 or "pokemon checkup:" in low
+                or "confusion:" in low
+                or "is now confused" in low
+                or "protected from" in low
                 or "can't retreat" in low
                 or "goes first" in low
             ):

@@ -218,7 +218,7 @@ def tools_page() -> str:
 
     return f"""
     <html><body style="font-family:sans-serif;max-width:960px;margin:24px auto;">
-      <p><a href="/"><b>? Back to Playable Match Table</b></a></p>
+      <p><a href="/"><b>&larr; Back to Playable Match Table</b></a></p>
       <h2>PTCG Trainer - Deck Import & Tools (Offline)</h2>
       <p><b>Saved positions:</b> {positions}</p>
       <p><b>Playable confirmed decks:</b> {saved_decks}</p>

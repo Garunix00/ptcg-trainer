@@ -95,7 +95,7 @@ class TWM200DragapultEXFixed(PokemonCard):
                     "name": "Phantom Dive",
                     "damage": 200,
                     "cost": [CardType.FIRE, CardType.PSYCHIC],
-                    "text": "Put 6 damage counters on your opponent's Benched Pok?mon in any way you like.",
+                    "text": "Put 6 damage counters on your opponent's Benched Pokémon in any way you like.",
                 }
             ),
         ]
@@ -108,8 +108,8 @@ class TWM200DragapultEXFixed(PokemonCard):
                     "abilityTrigger": AbilityTrigger.ATTACKED,
                     "onceUsedPerTurn": False,
                     "text": (
-                        "As long as this Pok?mon is on your Bench, prevent all damage done to "
-                        "this Pok?mon by attacks (both yours and your opponent's)."
+                        "As long as this Pokémon is on your Bench, prevent all damage done to "
+                        "this Pokémon by attacks (both yours and your opponent's)."
                     ),
                 }
             )
@@ -150,30 +150,44 @@ class TWM200DragapultEXFixed(PokemonCard):
             action.target.hp -= damage
 
             # 2. Place 6 damage counters on opponent's Bench before checking KOs
-            for _ in range(6):
-                if not opponent.bench:
-                    break
-                tips = (
-                    "You used Phantom Dive. Choose 1 of your opponent's Benched Pok?mon "
-                    "to put 1 damage counter on."
+            # Respect attack-effect protection (Team Rocket's Articuno Repelling Veil, Rabsca, Battle Cage, Mist Energy, etc.)
+            from src.cards.engine_cards.stage4_batch5 import is_damage_counters_blocked
+
+            eligible_bench = [
+                m for m in opponent.bench if not is_damage_counters_blocked(m, state, from_ability=False)
+            ]
+            if opponent.bench and not eligible_bench:
+                state.auto_events.append(
+                    "Phantom Dive: Opponent's Benched Pokemon are protected from attack effects (0 damage counters placed)."
                 )
-                pick_actions = choose_card_actions(
-                    player.id,
-                    opponent.id,
-                    1,
-                    1,
-                    opponent.bench,
-                    indexed=True,
-                    tips=tips,
-                    source=self,
-                )
-                chosen = yield from reduce_choose_card_actions(pick_actions, state)
-                if chosen:
-                    eff_action = EffectAction(player.id, self, Effect(1), chosen[0])
-                    trigger_attack_abilities(eff_action, state)
-                    counter_dmg = eff_action.effect.dc * 10
-                    player.reward.apply_damage_dealt_reward(counter_dmg)
-                    chosen[0].hp -= counter_dmg
+            else:
+                for _ in range(6):
+                    eligible_bench = [
+                        m for m in opponent.bench if not is_damage_counters_blocked(m, state, from_ability=False)
+                    ]
+                    if not eligible_bench:
+                        break
+                    tips = (
+                        "You used Phantom Dive. Choose 1 of your opponent's Benched Pokémon "
+                        "to put 1 damage counter on."
+                    )
+                    pick_actions = choose_card_actions(
+                        player.id,
+                        opponent.id,
+                        1,
+                        1,
+                        eligible_bench,
+                        indexed=True,
+                        tips=tips,
+                        source=self,
+                    )
+                    chosen = yield from reduce_choose_card_actions(pick_actions, state)
+                    if chosen and not is_damage_counters_blocked(chosen[0], state, from_ability=False):
+                        eff_action = EffectAction(player.id, self, Effect(1), chosen[0])
+                        trigger_attack_abilities(eff_action, state)
+                        counter_dmg = eff_action.effect.dc * 10
+                        player.reward.apply_damage_dealt_reward(counter_dmg)
+                        chosen[0].hp -= counter_dmg
 
             # 3. Resolve all simultaneous KOs: Bench KOs first, then Active KO
             benched_kos = [mon for mon in list(opponent.bench) if mon.hp <= 0]
@@ -240,7 +254,7 @@ class TWM095MunkidoriFixed(PokemonCard):
                     "name": "Mind Bend",
                     "damage": 60,
                     "cost": [CardType.PSYCHIC, CardType.COLORLESS],
-                    "text": "Your opponent's Active Pok?mon is now Confused.",
+                    "text": "Your opponent's Active Pokémon is now Confused.",
                 }
             )
         ]
@@ -253,9 +267,9 @@ class TWM095MunkidoriFixed(PokemonCard):
                     "abilityType": AbilityType.ACTIVE_ABILITY,
                     "onceUsedPerTurn": False,
                     "text": (
-                        "Once during your turn, if this Pok?mon has any Darkness Energy attached, "
-                        "you may move up to 3 damage counters from 1 of your Pok?mon to 1 of "
-                        "your opponent's Pok?mon."
+                        "Once during your turn, if this Pokémon has any Darkness Energy attached, "
+                        "you may move up to 3 damage counters from 1 of your Pokémon to 1 of "
+                        "your opponent's Pokémon."
                     ),
                 }
             )
@@ -285,7 +299,13 @@ class TWM095MunkidoriFixed(PokemonCard):
             and self._damaged_allies(state)
             and opponent_all_pokemon(state)
         ):
-            actions.append(UseAbilityAction(state.turn, self, self.ability[0]))
+            from src.cards.engine_cards.stage4_batch5 import is_damage_counters_blocked
+
+            if any(
+                not is_damage_counters_blocked(m, state, from_ability=True)
+                for m in opponent_all_pokemon(state)
+            ):
+                actions.append(UseAbilityAction(state.turn, self, self.ability[0]))
 
         return actions
 
@@ -297,8 +317,27 @@ class TWM095MunkidoriFixed(PokemonCard):
             opponent = opponent_player(state)
             defender = action.target
             yield from reduce_attack_action(action, state, auto_end_turn=False)
-            if defender in opponent.active and defender.hp > 0:
-                defender.specialCondition = SpecialCondition.CONFUSED
+            if (
+                not getattr(action, "_confusion_failed", False)
+                and defender in opponent.active
+                and defender.hp > 0
+            ):
+                from src.cards.engine_cards.stage4_batch3 import has_festival_grounds
+                from src.cards.engine_cards.stage4_batch5 import is_damage_counters_blocked
+
+                fg_immune = has_festival_grounds(state) and bool(getattr(defender, "energy", []))
+                if fg_immune or is_damage_counters_blocked(defender, state, from_ability=False):
+                    state.auto_events.append(
+                        f"{defender.name} is protected from Mind Bend's Confusion effect."
+                    )
+                else:
+                    if not hasattr(defender, "specialConditions") or defender.specialConditions is None:
+                        defender.specialConditions = set()
+                    defender.specialConditions.discard(SpecialCondition.ASLEEP)
+                    defender.specialConditions.discard(SpecialCondition.PARALYZED)
+                    defender.specialConditions.add(SpecialCondition.CONFUSED)
+                    defender.specialCondition = SpecialCondition.CONFUSED
+                    state.auto_events.append(f"{defender.name} is now Confused (Mind Bend).")
             next_turn(state)
 
         elif isinstance(action, UseAbilityAction):
@@ -310,13 +349,13 @@ class TWM095MunkidoriFixed(PokemonCard):
             if not damaged_allies or not opp_pokemon:
                 return
 
-            tips = "You used Adrena-Brain. Choose 1 of your damaged Pok?mon to move damage counters from."
+            tips = "You used Adrena-Brain. Choose 1 of your damaged Pokémon to move damage counters from."
             src_actions = choose_card_actions(
                 player.id, player.id, 1, 1, damaged_allies, indexed=True, tips=tips, source=self
             )
             source = (yield from reduce_choose_card_actions(src_actions, state))[0]
 
-            tips = "Choose 1 of your opponent's Pok?mon to move up to 3 damage counters onto."
+            tips = "Choose 1 of your opponent's Pokémon to move up to 3 damage counters onto."
             tgt_actions = choose_card_actions(
                 player.id, opponent.id, 1, 1, opp_pokemon, indexed=True, tips=tips, source=self
             )
@@ -350,7 +389,12 @@ class TWM095MunkidoriFixed(PokemonCard):
             m for m in current_all_pokemon(state)
             if int(getattr(m, 'max_hp', type(m)().hp)) - int(m.hp) > 0
         ]
-        opp_mons = list(opponent.active) + list(opponent.bench)
+        from src.cards.engine_cards.stage4_batch5 import is_damage_counters_blocked
+
+        opp_mons = [
+            m for m in (list(opponent.active) + list(opponent.bench))
+            if not is_damage_counters_blocked(m, state, from_ability=True)
+        ]
         if not damaged_allies or not opp_mons:
             self.abilityUsed = True
             return
@@ -459,7 +503,7 @@ class TEF129DudunsparceFixed(PokemonCard):
                     "onceUsedPerTurn": False,
                     "text": (
                         "Once during your turn, you may draw 3 cards. If you drew any cards in "
-                        "this way, shuffle this Pok?mon and all attached cards into your deck."
+                        "this way, shuffle this Pokémon and all attached cards into your deck."
                     ),
                 }
             )
@@ -565,7 +609,7 @@ class TEF128DunsparceFixed(PokemonCard):
                     "cost": [CardType.COLORLESS, CardType.COLORLESS],
                     "text": (
                         "Flip a coin. If heads, during your opponent's next turn, prevent all "
-                        "damage from and effects of attacks done to this Pok?mon."
+                        "damage from and effects of attacks done to this Pokémon."
                     ),
                 }
             ),
@@ -647,8 +691,8 @@ class SFA092FezandipitiEXFixed(PokemonCard):
                     "damage": 100,
                     "cost": [CardType.COLORLESS, CardType.COLORLESS, CardType.COLORLESS],
                     "text": (
-                        "This attack does 100 damage to 1 of your opponent's Pok?mon. "
-                        "(Don't apply Weakness and Resistance for Benched Pok?mon.)"
+                        "This attack does 100 damage to 1 of your opponent's Pokémon. "
+                        "(Don't apply Weakness and Resistance for Benched Pokémon.)"
                     ),
                 }
             )
@@ -662,7 +706,7 @@ class SFA092FezandipitiEXFixed(PokemonCard):
                     "abilityType": AbilityType.ACTIVE_ABILITY,
                     "onceUsedPerTurn": True,
                     "text": (
-                        "Once during your turn, if any of your Pok?mon were Knocked Out during "
+                        "Once during your turn, if any of your Pokémon were Knocked Out during "
                         "your opponent's last turn, you may draw 3 cards. You can't use more "
                         "than 1 Flip the Script Ability each turn."
                     ),
@@ -697,7 +741,7 @@ class SFA092FezandipitiEXFixed(PokemonCard):
             opponent = opponent_player(state)
             candidates = opponent_all_pokemon(state)
 
-            tips = "You used Cruel Arrow. Choose 1 of your opponent's Pok?mon to deal 100 damage to."
+            tips = "You used Cruel Arrow. Choose 1 of your opponent's Pokémon to deal 100 damage to."
             pick_actions = choose_card_actions(
                 player.id, opponent.id, 1, 1, candidates, indexed=True, tips=tips, source=self
             )
@@ -738,7 +782,7 @@ class SCR133CrispinFixed(SupporterCard):
         self.cardType = CardType.NONE
         self.text = (
             "Search your deck for up to 2 Basic Energy cards of different types, reveal them, "
-            "and put 1 of them into your hand. Attach the other to 1 of your Pok?mon. "
+            "and put 1 of them into your hand. Attach the other to 1 of your Pokémon. "
             "Then, shuffle your deck."
         )
 
@@ -783,7 +827,7 @@ class SCR133CrispinFixed(SupporterCard):
                 if other_types and my_pokemon:
                     tips = (
                         "You used Crispin. Choose up to 1 Basic Energy card of a different "
-                        "type to attach to 1 of your Pok?mon."
+                        "type to attach to 1 of your Pokémon."
                     )
                     attach_actions = choose_card_actions(
                         player.id, player.id, 0, 1, other_types, tips=tips, source=self
@@ -791,7 +835,7 @@ class SCR133CrispinFixed(SupporterCard):
                     chosen_attach = yield from reduce_choose_card_actions(attach_actions, state)
                     if chosen_attach and chosen_attach[0] in player.left:
                         second_energy = chosen_attach[0]
-                        tips = f"Choose 1 of your Pok?mon to attach {second_energy.name} to."
+                        tips = f"Choose 1 of your Pokémon to attach {second_energy.name} to."
                         tgt_actions = choose_card_actions(
                             player.id, player.id, 1, 1, my_pokemon, indexed=True, tips=tips, source=self
                         )
@@ -828,7 +872,7 @@ class TWM165UnfairStampFixed(ItemCard):
         self.is_ace_spec = True
         self.cardTag = CardTag.ACE_SPEC
         self.text = (
-            "You can use this card only if any of your Pok?mon were Knocked Out during your "
+            "You can use this card only if any of your Pokémon were Knocked Out during your "
             "opponent's last turn. Each player shuffles their hand into their deck. "
             "Then, you draw 5 cards, and your opponent draws 2 cards."
         )
@@ -874,7 +918,7 @@ class TEF144BuddyBuddyPoffinFixed(ItemCard):
         self.name = "Buddy-Buddy Poffin"
         self.cardType = CardType.NONE
         self.text = (
-            "Search your deck for up to 2 Basic Pok?mon with 70 HP or less and put them "
+            "Search your deck for up to 2 Basic Pokémon with 70 HP or less and put them "
             "onto your Bench. Then, shuffle your deck."
         )
 
@@ -899,7 +943,7 @@ class TEF144BuddyBuddyPoffinFixed(ItemCard):
         max_pick = min(len(cards), bench_left, 2)
 
         if max_pick > 0:
-            tips = f"You used Buddy-Buddy Poffin. Choose up to {max_pick} Basic Pok?mon (<=70 HP) to bench."
+            tips = f"You used Buddy-Buddy Poffin. Choose up to {max_pick} Basic Pokémon (<=70 HP) to bench."
             actions = choose_card_actions(
                 player.id, player.id, 0, max_pick, cards, tips=tips, source=self
             )

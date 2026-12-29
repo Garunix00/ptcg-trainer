@@ -644,6 +644,21 @@ button.coach-btn:hover:not(:disabled) { background: #166534; }
   color: #dbeafe;
   border: 1px solid #93c5fd;
 }
+.status-confused {
+  background: #b45309;
+  color: #fef3c7;
+  border: 1px solid #fcd34d;
+}
+.status-paralyzed {
+  background: #a16207;
+  color: #fef9c3;
+  border: 1px solid #fde047;
+}
+.status-burned {
+  background: #c2410c;
+  color: #ffedd5;
+  border: 1px solid #fdba74;
+}
 .status-retreat {
   background: #b91c1c;
   color: #fee2e2;

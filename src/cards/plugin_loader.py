@@ -44,6 +44,8 @@ def _clear_active_only_effects(pokemon: object) -> None:
         pokemon._retreat_locked_turn = None
     if hasattr(pokemon, "_is_poisoned"):
         pokemon._is_poisoned = False
+    if hasattr(pokemon, "specialCondition"):
+        pokemon.specialCondition = None
     if hasattr(pokemon, "specialConditions") and isinstance(pokemon.specialConditions, set):
         pokemon.specialConditions.clear()
 
@@ -58,6 +60,15 @@ def _install_engine_hooks() -> None:
         apply_gravity_mountain_to_pokemon,
         pokemon_max_hp,
     )
+
+    orig_pokemon_init = PokemonCard.__init__
+
+    def wrapped_pokemon_init(self) -> None:
+        orig_pokemon_init(self)
+        if not hasattr(self, "specialConditions") or self.specialConditions is None:
+            self.specialConditions = set()
+
+    PokemonCard.__init__ = wrapped_pokemon_init
 
     orig_play_pokemon = ptcg_reducer.reduce_play_pokemon_action
     orig_evolve_pokemon = ptcg_reducer.reduce_evolve_pokemon_action
@@ -1023,6 +1034,41 @@ def _install_engine_hooks() -> None:
     def _is_mon_asleep(mon) -> bool:
         return SpecialCondition.ASLEEP in getattr(mon, "specialConditions", set())
 
+    def _is_mon_paralyzed(mon) -> bool:
+        return SpecialCondition.PARALYZED in getattr(mon, "specialConditions", set())
+
+    def _is_mon_confused(mon) -> bool:
+        return SpecialCondition.CONFUSED in getattr(mon, "specialConditions", set())
+
+    def _resolve_confusion_attack(action, state):
+        attacker = getattr(action, "source", None)
+        if attacker is None or not _is_mon_confused(attacker):
+            return True
+        if getattr(action, "_confusion_checked", False):
+            return not getattr(action, "_confusion_failed", False)
+        action._confusion_checked = True
+
+        player = ptcg_utils.current_player(state)
+        opp = ptcg_utils.opponent_player(state)
+        if ptcg_utils.flip_coin(state) == Coin.HEAD:
+            state.auto_events.append(f"Confusion: {attacker.name} flipped Heads — attack proceeds!")
+            return True
+
+        action._confusion_failed = True
+        attacker.hp = int(attacker.hp) - 30
+        state.auto_events.append(
+            f"Confusion: {attacker.name} flipped Tails! Attack failed and "
+            f"{attacker.name} took 30 self-damage ({max(0, attacker.hp)} HP left)."
+        )
+        if attacker.hp <= 0 and attacker in player.active:
+            saved_turn = state.turn
+            state.turn = opp.id
+            try:
+                yield from ptcg_reducer._handle_knockout(attacker, opp, player, state)
+            finally:
+                state.turn = saved_turn
+        return False
+
     def _apply_checkup_ko(mon, owner, opp, state) -> None:
         was_active = mon in owner.active
         ptcg_utils.discard_pokemon(owner, mon)
@@ -1065,9 +1111,10 @@ def _install_engine_hooks() -> None:
             state.auto_events.append(f"{owner.id.name} promoted {repl.name} after Poison KO.")
 
     def _run_pokemon_checkup(state) -> None:
-        # Official Checkup order: Poison damage on both Active Pokemon, then Sleep coin flips
+        # Official Checkup order: Poison damage on both Active Pokemon, Sleep flips, then Paralysis recovery
         sync_festival_grounds_status(state)
         sync_neo_upper_and_bubbly(state)
+        ending_player = ptcg_utils.current_player(state)
         for owner, opp in ((state.player1, state.player2), (state.player2, state.player1)):
             if not owner.active:
                 continue
@@ -1085,8 +1132,19 @@ def _install_engine_hooks() -> None:
                     state.auto_events.append(f"Pokemon Checkup: {mon.name} flipped Heads and woke up!")
                 else:
                     state.auto_events.append(f"Pokemon Checkup: {mon.name} flipped Tails and remains Asleep.")
+            if owner is ending_player and _is_mon_paralyzed(mon):
+                if hasattr(mon, "specialConditions"):
+                    mon.specialConditions.discard(SpecialCondition.PARALYZED)
+                state.auto_events.append(f"Pokemon Checkup: {mon.name} recovered from Paralysis.")
 
     def wrapped_reduce_atk_retreat_lock(action, state, *args, **kwargs):
+        if isinstance(action, AttackAction) and not getattr(action, "_confusion_checked", False):
+            proceed = yield from _resolve_confusion_attack(action, state)
+            if not proceed:
+                if kwargs.get("auto_end_turn", True):
+                    ptcg_utils.next_turn(state)
+                return
+
         opp = ptcg_utils.opponent_player(state)
         target = getattr(action, "target", None)
         atk = getattr(action, "attack", None)
@@ -1120,20 +1178,48 @@ def _install_engine_hooks() -> None:
             act_mon = self.active[0]
             retreat_locked = getattr(act_mon, "_retreat_locked_turn", None) == state.turn_number
             asleep = _is_mon_asleep(act_mon)
-            if retreat_locked or asleep:
+            paralyzed = _is_mon_paralyzed(act_mon)
+            if retreat_locked or asleep or paralyzed:
                 actions = [
                     a
                     for a in actions
                     if not (
                         isinstance(a, RetreatAction)
-                        or (asleep and isinstance(a, AttackAction) and a.source is act_mon)
+                        or ((asleep or paralyzed) and isinstance(a, AttackAction) and a.source is act_mon)
                     )
                 ]
         return actions
 
+    def wrapped_env_reduce_action(self):
+        import inspect as _inspect
+
+        action = yield
+        source = action.source
+
+        acting_player = ptcg_utils.current_player(self.gamestate)
+        if (
+            hasattr(action, "playerId")
+            and action.playerId == acting_player.id
+            and not isinstance(source, type(acting_player))
+        ):
+            acting_player.record_action(action)
+
+        # Official PTCG Confusion rule: flip before ANY attack cost, target choice, or damage
+        if isinstance(action, AttackAction) and _is_mon_confused(source):
+            proceed = yield from _resolve_confusion_attack(action, self.gamestate)
+            if not proceed:
+                ptcg_utils.next_turn(self.gamestate)
+                return
+
+        if _inspect.isgeneratorfunction(source.reduce_action):
+            yield from source.reduce_action(action, self.gamestate)
+        else:
+            source.reduce_action(action, self.gamestate)
+
     ptcg_reducer.reduce_attack_action = wrapped_reduce_atk_retreat_lock
     ptcg_utils.next_turn = wrapped_next_turn_checkup
     Player.get_actions = wrapped_player_actions_status
+    PokemonTCG._reduce_action = wrapped_env_reduce_action
 
     # Universal coin-flip logging hook + initial-state auto_events flush
     orig_flip_coin = ptcg_utils.flip_coin

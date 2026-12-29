@@ -71,7 +71,15 @@ function renderPokemonCard(mon, role, benchSlot) {
   const statusPills = [];
   (mon.conditions || []).forEach((c) => {
     const low = String(c).toLowerCase();
-    const cls = low.includes("poison") ? "status-poisoned" : "status-asleep";
+    const cls = low.includes("poison")
+      ? "status-poisoned"
+      : low.includes("confus")
+      ? "status-confused"
+      : low.includes("paraly")
+      ? "status-paralyzed"
+      : low.includes("burn")
+      ? "status-burned"
+      : "status-asleep";
     statusPills.push(`<span class="status-badge ${cls}">${escapeHtml(c)}</span>`);
   });
   if (mon.retreat_locked) {
@@ -925,7 +933,7 @@ function renderVisualPickerGrid() {
   const matchedIdx = picker.combo_to_action ? picker.combo_to_action[key] : undefined;
   const rangeTxt = picker.min_select === picker.max_select
     ? `${pickerSelectedUids.length} / ${picker.max_select}`
-    : `${pickerSelectedUids.length} (${picker.min_select}?${picker.max_select})`;
+    : `${pickerSelectedUids.length} (${picker.min_select}\u2013${picker.max_select})`;
   document.getElementById("pickerSelectionCount").textContent = "Selected: " + rangeTxt;
   const confirmBtn = document.getElementById("btnPickerConfirm");
   confirmBtn.disabled = matchedIdx === undefined;

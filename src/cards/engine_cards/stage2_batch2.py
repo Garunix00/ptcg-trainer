@@ -93,7 +93,7 @@ class POR062MeowthEX(PokemonCard):
                     "abilityType": AbilityType.INSTANT_ABILITY,
                     "onceUsedPerTurn": True,
                     "text": (
-                        "Once during your turn, when you play this Pok?mon from your hand onto "
+                        "Once during your turn, when you play this Pokémon from your hand onto "
                         "your Bench, you may use this Ability. Search your deck for a Supporter "
                         "card, reveal it, and put it into your hand. Then, shuffle your deck. "
                         "You can't use more than 1 Ability that has \"Last-Ditch\" in its name each turn."
@@ -108,7 +108,7 @@ class POR062MeowthEX(PokemonCard):
                     "name": "Tuck Tail",
                     "damage": 60,
                     "cost": [CardType.COLORLESS, CardType.COLORLESS, CardType.COLORLESS],
-                    "text": "Put this Pok?mon and all attached cards into your hand.",
+                    "text": "Put this Pokémon and all attached cards into your hand.",
                 }
             )
         ]
@@ -216,8 +216,8 @@ class DRI010Shaymin(PokemonCard):
                     "abilityTrigger": AbilityTrigger.ATTACKED,
                     "onceUsedPerTurn": False,
                     "text": (
-                        "Prevent all damage done to your Benched Pok?mon that don't have a "
-                        "Rule Box by attacks from your opponent's Pok?mon."
+                        "Prevent all damage done to your Benched Pokémon that don't have a "
+                        "Rule Box by attacks from your opponent's Pokémon."
                     ),
                 }
             )
@@ -266,7 +266,7 @@ class POR084RosasEncouragement(SupporterCard):
         self.cardType = CardType.NONE
         self.text = (
             "You can use this card only if you have more Prize cards remaining than your opponent. "
-            "Attach up to 2 Basic Energy cards from your discard pile to 1 of your Stage 2 Pok?mon."
+            "Attach up to 2 Basic Energy cards from your discard pile to 1 of your Stage 2 Pokémon."
         )
 
     @staticmethod
@@ -314,7 +314,7 @@ class POR084RosasEncouragement(SupporterCard):
             1,
             stage2_mons,
             indexed=True,
-            tips="Rosa's Encouragement: Choose 1 of your Stage 2 Pok?mon.",
+            tips="Rosa's Encouragement: Choose 1 of your Stage 2 Pokémon.",
             source=self,
         )
         target = (yield from reduce_choose_card_actions(tgt_actions, state))[0]
@@ -409,7 +409,7 @@ class POR081PokePad(ItemCard):
         self.name = "Pok\u00e9 Pad"
         self.cardType = CardType.NONE
         self.text = (
-            "Search your deck for a Pok?mon that doesn't have a Rule Box, reveal it, "
+            "Search your deck for a Pokémon that doesn't have a Rule Box, reveal it, "
             "and put it into your hand. Then, shuffle your deck."
         )
 
@@ -432,7 +432,7 @@ class POR081PokePad(ItemCard):
             if c.superType == SuperType.POKEMON and not has_rule_box(c)
         ]
         if candidates:
-            tips = "Pok? Pad: Choose up to 1 Pok?mon without a Rule Box from your deck."
+            tips = "Poké Pad: Choose up to 1 Pokémon without a Rule Box from your deck."
             pick_actions = choose_card_actions(
                 player.id, player.id, 0, 1, candidates, tips=tips, source=self
             )
@@ -456,7 +456,7 @@ class POR071CrushingHammer(ItemCard):
         self.id = f"{self.set_name}-{self.number}"
         self.name = "Crushing Hammer"
         self.cardType = CardType.NONE
-        self.text = "Flip a coin. If heads, discard an Energy from 1 of your opponent's Pok?mon."
+        self.text = "Flip a coin. If heads, discard an Energy from 1 of your opponent's Pokémon."
 
     @staticmethod
     def _opp_pokemon_with_energy(state) -> list[PokemonCard]:
@@ -495,7 +495,7 @@ class POR071CrushingHammer(ItemCard):
             1,
             targets,
             indexed=True,
-            tips="Crushing Hammer (Heads): Choose 1 of your opponent's Pok?mon to discard an Energy from.",
+            tips="Crushing Hammer (Heads): Choose 1 of your opponent's Pokémon to discard an Energy from.",
             source=self,
         )
         target_mon = (yield from reduce_choose_card_actions(mon_actions, state))[0]
@@ -541,8 +541,8 @@ class MEG127RiskyRuins(StadiumCard):
         self.name = "Risky Ruins"
         self.cardType = CardType.NONE
         self.text = (
-            "Whenever any player puts a Basic non-{D} Pok?mon onto their Bench during "
-            "their turn, place 2 damage counters on that Pok?mon."
+            "Whenever any player puts a Basic non-{D} Pokémon onto their Bench during "
+            "their turn, place 2 damage counters on that Pokémon."
         )
         self.playedFrom = None
 

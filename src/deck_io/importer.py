@@ -54,7 +54,7 @@ def parse_tcglive_text(text: str) -> list[DeckEntry]:
     entries: list[DeckEntry] = []
     for raw_line in text.splitlines():
         line = raw_line.strip()
-        if not line or line.lower().startswith(("pok?mon:", "pokemon:", "trainer:", "energy:", "total cards:")):
+        if not line or line.lower().startswith(("pokémon:", "pokemon:", "trainer:", "energy:", "total cards:")):
             continue
         m = LINE_RE.match(line)
         if not m:

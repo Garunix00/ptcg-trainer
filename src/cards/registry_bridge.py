@@ -14,7 +14,7 @@ from ptcg.core.card import EnergyCard, PokemonCard, TrainerCard
 from ptcg.core.card_registry import CardRegistry
 
 # Exact H/I/J printing aliases where the card text is 100% identical to an implemented engine ID.
-# Never put different Pok?mon printings here; only confirmed same-text alt-arts/reprints.
+# Never put different Pokémon printings here; only confirmed same-text alt-arts/reprints.
 SAME_TEXT_PRINTING_ALIASES: dict[str, list[str]] = {
     "TWM-130": ["TWM-200"],   # Dragapult ex
     "ASC-016": ["PRE-004"],   # Budew
