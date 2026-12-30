@@ -14,7 +14,8 @@ if str(ROOT / "external" / "ptcg-engine" / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "external" / "ptcg-engine" / "src"))
 
 from src.cards.plugin_loader import register_trainer_cards
-from ptcg.core.enums import CardType, PlayerId
+from ptcg.core.card import EnergyCard, ToolCard
+from ptcg.core.enums import CardType, PlayerId, PokemonPosition, SpecialCondition
 from ptcg.core.envs import PokemonTCG
 
 
@@ -335,6 +336,182 @@ class HistoryStep:
     action_label: str
 
 
+def _serialize_evolved_recursive(mon_obj: Any) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for prev in getattr(mon_obj, "evolved", []) or []:
+        out.append(
+            {
+                "name": str(getattr(prev, "name", "")),
+                "set_name": str(getattr(prev, "set_name", "")),
+                "number": str(getattr(prev, "number", "")),
+                "evolved_detail": _serialize_evolved_recursive(prev),
+            }
+        )
+    return out
+
+
+def _serialize_player_public_flags(player_obj: Any) -> dict[str, Any]:
+    return {
+        "bench_size": int(getattr(player_obj, "benchSize", 5)),
+        "first_turn": bool(getattr(player_obj, "firstTurn", False)),
+        "supporter_played": bool(getattr(player_obj, "supporterPlayedTurn", False)),
+        "energy_played": bool(getattr(player_obj, "energyPlayedTurn", False)),
+        "stadium_played": bool(getattr(player_obj, "stadiumPlayedTurn", False)),
+        "stadium_used": bool(getattr(player_obj, "stadiumUsedTurn", False)),
+        "retreat_used": bool(getattr(player_obj, "retreatTurn", False)),
+        "item_locked": bool(getattr(player_obj, "itemLockedTurn", False)),
+        "has_pokemon_dead": bool(getattr(player_obj, "hasPokemonDead", False)),
+        "team_rocket_ko_last_turn": bool(getattr(player_obj, "team_rocket_ko_last_turn", False)),
+        "team_rocket_supporter_played": bool(getattr(player_obj, "team_rocket_supporter_played", False)),
+        "proton_used_t0": bool(getattr(player_obj, "_proton_used_t0", False)),
+        "fighting_damage_bonus": int(getattr(player_obj, "fighting_damage_bonus", 0)),
+        "ex_damage_bonus": int(getattr(player_obj, "ex_damage_bonus", 0)),
+        "non_rulebox_damage_bonus": int(getattr(player_obj, "non_rulebox_damage_bonus", 0)),
+        "once_used_turn": {
+            str(k): bool(v) for k, v in (getattr(player_obj, "onceUsedTurn", {}) or {}).items()
+        },
+        "once_used_game": {
+            str(k): bool(v) for k, v in (getattr(player_obj, "onceUsedGame", {}) or {}).items()
+        },
+    }
+
+
+def enrich_obs_from_gamestate(
+    obs: dict[str, Any],
+    state: Any,
+    viewer_id: PlayerId,
+) -> dict[str, Any]:
+    """Attach strictly public tabletop metadata to a masked observation without leaking hidden cards."""
+    viewer = state.player1 if viewer_id == PlayerId.PLAYER1 else state.player2
+    opp = state.player2 if viewer_id == PlayerId.PLAYER1 else state.player1
+
+    cur_turn_num = int(getattr(state, "turn_number", obs.get("turn_number", 0)))
+    obs["turn_number"] = cur_turn_num
+    obs["turn"] = state.turn.name.lower() if state.turn else obs.get("turn")
+
+    obs["self"]["fighting_damage_bonus"] = int(getattr(viewer, "fighting_damage_bonus", 0))
+    obs["opponent"]["fighting_damage_bonus"] = int(getattr(opp, "fighting_damage_bonus", 0))
+
+    self_flags = _serialize_player_public_flags(viewer)
+    opp_flags = _serialize_player_public_flags(opp)
+    obs["self"]["public_flags"] = self_flags
+    obs["opponent"]["public_flags"] = opp_flags
+
+    chosen_first = getattr(state, "_chosen_first_player_id", None)
+    obs["public_flags"] = {
+        "viewer_id": viewer.id.name.lower(),
+        "turn_number": cur_turn_num,
+        "turn": obs["turn"],
+        "turn_order_choosing": bool(getattr(state, "_turn_order_choosing", False)),
+        "chosen_first_player": chosen_first.name.lower() if chosen_first is not None else None,
+        "team_rocket_ko_last_turn": bool(getattr(viewer, "team_rocket_ko_last_turn", False)),
+        "opp_team_rocket_ko_last_turn": bool(getattr(opp, "team_rocket_ko_last_turn", False)),
+        "self": self_flags,
+        "opponent": opp_flags,
+    }
+
+    stadium_detail: list[dict[str, Any]] = []
+    for stad_dict, live_stad in zip(obs.get("stadium", []), getattr(state, "stadium", [])):
+        played_from = getattr(live_stad, "playedFrom", None)
+        pf_str = played_from.name.lower() if played_from is not None else None
+        paired = getattr(live_stad, "_paired_half", None)
+        paired_info = None
+        if paired is not None:
+            p_pf = getattr(paired, "playedFrom", None)
+            paired_info = {
+                "name": str(getattr(paired, "name", "")),
+                "set_name": str(getattr(paired, "set_name", "")),
+                "number": str(getattr(paired, "number", "")),
+                "played_from": p_pf.name.lower() if p_pf is not None else pf_str,
+            }
+        stad_dict["played_from"] = pf_str
+        if paired_info is not None:
+            stad_dict["paired_half"] = paired_info
+        stadium_detail.append(
+            {
+                "name": str(getattr(live_stad, "name", "")),
+                "set_name": str(getattr(live_stad, "set_name", "")),
+                "number": str(getattr(live_stad, "number", "")),
+                "played_from": pf_str,
+                "paired_half": paired_info,
+            }
+        )
+    obs["stadium_detail"] = stadium_detail
+
+    for side_dict, player_obj in ((obs["self"], viewer), (obs["opponent"], opp)):
+        for zone_key, live_list in (("active", player_obj.active), ("bench", player_obj.bench)):
+            for mon_dict, live_mon in zip(side_dict.get(zone_key, []), live_list):
+                mon_dict["max_hp"] = int(getattr(live_mon, "max_hp", type(live_mon)().hp))
+                conds: list[str] = []
+                sc_set = getattr(live_mon, "specialConditions", set()) or set()
+                is_pois = bool(
+                    getattr(live_mon, "_is_poisoned", False) or SpecialCondition.POISONED in sc_set
+                )
+                if is_pois:
+                    conds.append("POISONED")
+                for sc in sc_set:
+                    cname = getattr(sc, "name", str(sc)).upper()
+                    if cname not in conds and cname != "NONE":
+                        conds.append(cname)
+                single_sc = getattr(live_mon, "specialCondition", None)
+                if single_sc is not None and single_sc != SpecialCondition.NONE:
+                    sc_name = getattr(single_sc, "name", str(single_sc)).upper()
+                    if sc_name not in conds:
+                        conds.append(sc_name)
+
+                mon_dict["conditions"] = conds
+                mon_dict["_is_poisoned"] = is_pois
+                mon_dict["specialConditions"] = sorted(
+                    {getattr(sc, "name", str(sc)).upper() for sc in sc_set if sc != SpecialCondition.NONE}
+                )
+                mon_dict["specialCondition"] = (
+                    getattr(single_sc, "name", str(single_sc)).upper()
+                    if single_sc is not None and single_sc != SpecialCondition.NONE
+                    else None
+                )
+                lock_turn = getattr(live_mon, "_retreat_locked_turn", None)
+                mon_dict["retreat_locked"] = bool(
+                    zone_key == "active"
+                    and lock_turn is not None
+                    and lock_turn >= cur_turn_num
+                )
+                mon_dict["firstTurnPlayed"] = bool(getattr(live_mon, "firstTurnPlayed", False))
+                mon_dict["abilityUsed"] = bool(getattr(live_mon, "abilityUsed", False))
+                mon_dict["_retreat_locked_turn"] = lock_turn
+                mon_dict["_all_attacks_locked_turn"] = getattr(live_mon, "_all_attacks_locked_turn", None)
+                mon_dict["_locked_attack_name"] = getattr(live_mon, "_locked_attack_name", None)
+                mon_dict["_locked_attack_turn"] = getattr(live_mon, "_locked_attack_turn", None)
+                mon_dict["_protect_amount"] = int(getattr(live_mon, "_protect_amount", 0) or 0)
+                mon_dict["_protect_turn"] = getattr(live_mon, "_protect_turn", None)
+                mon_dict["_solar_transfer_turn"] = getattr(live_mon, "_solar_transfer_turn", None)
+                mon_dict["_solar_transfer_uses"] = int(getattr(live_mon, "_solar_transfer_uses", 0) or 0)
+                mon_dict["dig_protected_turn"] = getattr(live_mon, "dig_protected_turn", None)
+                mon_dict["evolved_detail"] = _serialize_evolved_recursive(live_mon)
+
+                att_detail: list[dict[str, Any]] = []
+                for att in getattr(live_mon, "attachment", []) or []:
+                    if isinstance(att, EnergyCard):
+                        kind = "energy"
+                        provides = [e.name for e in (getattr(att, "provides", []) or [])]
+                    elif isinstance(att, ToolCard):
+                        kind = "tool"
+                        provides = []
+                    else:
+                        kind = "card"
+                        provides = []
+                    att_detail.append(
+                        {
+                            "name": str(getattr(att, "name", "")),
+                            "set_name": str(getattr(att, "set_name", "")),
+                            "number": str(getattr(att, "number", "")),
+                            "kind": kind,
+                            "provides": provides,
+                        }
+                    )
+                mon_dict["attachments_detail"] = att_detail
+    return obs
+
+
 class EngineSession:
     """Real PokemonTCG session with masked observations, Coaching-only Undo, and JSON replay."""
 
@@ -378,7 +555,18 @@ class EngineSession:
             expose_full_state=False,
         )
 
+    def close(self) -> None:
+        old_env = getattr(self, "env", None)
+        if old_env is not None:
+            old_reducer = getattr(old_env, "reducer", None)
+            if old_reducer is not None and hasattr(old_reducer, "close"):
+                try:
+                    old_reducer.close()
+                except Exception:
+                    pass
+
     def reset(self) -> tuple[dict[str, Any], dict[str, Any]]:
+        self.close()
         if self.initial_position_spec is not None:
             from src.engine_adapter.position_builder import build_custom_env
 
@@ -409,39 +597,18 @@ class EngineSession:
     def available_actions(self):
         return self.last_info.get("raw_available_actions", [])
 
+    @staticmethod
+    def _serialize_evolved_recursive(mon_obj: Any) -> list[dict[str, Any]]:
+        return _serialize_evolved_recursive(mon_obj)
+
+    @staticmethod
+    def _serialize_player_public_flags(player_obj: Any) -> dict[str, Any]:
+        return _serialize_player_public_flags(player_obj)
+
     def observe(self, viewer_id: PlayerId) -> dict[str, Any]:
         """Return strictly masked observation for viewer_id (never exposes hidden opponent cards)."""
         obs = self.env.observe(viewer_id)
-        state = self.env.gamestate
-        viewer = state.player1 if viewer_id == PlayerId.PLAYER1 else state.player2
-        opp = state.player2 if viewer_id == PlayerId.PLAYER1 else state.player1
-        obs["self"]["fighting_damage_bonus"] = int(getattr(viewer, "fighting_damage_bonus", 0))
-        obs["opponent"]["fighting_damage_bonus"] = int(getattr(opp, "fighting_damage_bonus", 0))
-
-        # Attach live public max_hp, Special Conditions, and retreat lock status
-        from ptcg.core.enums import SpecialCondition
-
-        cur_turn_num = int(getattr(state, "turn_number", 0))
-        for side_dict, player_obj in ((obs["self"], viewer), (obs["opponent"], opp)):
-            for zone_key, live_list in (("active", player_obj.active), ("bench", player_obj.bench)):
-                for mon_dict, live_mon in zip(side_dict.get(zone_key, []), live_list):
-                    mon_dict["max_hp"] = int(getattr(live_mon, "max_hp", type(live_mon)().hp))
-                    conds: list[str] = []
-                    sc_set = getattr(live_mon, "specialConditions", set()) or set()
-                    if getattr(live_mon, "_is_poisoned", False) or SpecialCondition.POISONED in sc_set:
-                        conds.append("POISONED")
-                    for sc in sc_set:
-                        cname = getattr(sc, "name", str(sc)).upper()
-                        if cname not in conds:
-                            conds.append(cname)
-                    mon_dict["conditions"] = conds
-                    lock_turn = getattr(live_mon, "_retreat_locked_turn", None)
-                    mon_dict["retreat_locked"] = bool(
-                        zone_key == "active"
-                        and lock_turn is not None
-                        and lock_turn >= cur_turn_num
-                    )
-        return obs
+        return enrich_obs_from_gamestate(obs, self.env.gamestate, viewer_id)
 
     def _effective_attack_preview(self, action: Any) -> tuple[int, int, list[str]]:
         src = getattr(action, "source", None)

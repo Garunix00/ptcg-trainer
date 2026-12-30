@@ -319,6 +319,16 @@ def api_match_undo() -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+@app.get("/api/match/review")
+def api_match_review() -> dict[str, Any]:
+    try:
+        return match_manager.get_postgame_review()
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @app.post("/api/match/toggle-odds")
 def api_toggle_odds(req: ToggleOddsRequest) -> dict[str, Any]:
     return match_manager.toggle_odds(req.hide_odds)
@@ -526,6 +536,7 @@ class ReplayResumeRequest(BaseModel):
     step_index: int | None = None
     mode: str = "coaching"
     ai_level: str = "strong"
+    hide_odds: bool = False
 
 
 @app.get("/hub", response_class=HTMLResponse)
@@ -585,6 +596,7 @@ def api_replay_resume(req: ReplayResumeRequest) -> dict[str, Any]:
             step_index=req.step_index,
             mode=req.mode,
             ai_level=req.ai_level,
+            hide_odds=req.hide_odds,
         )
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

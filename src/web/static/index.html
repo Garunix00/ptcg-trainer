@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PTCG Trainer - Local Playmat & Live Coach</title>
-  <link rel="stylesheet" href="/static/styles.css?v=9" />
+  <link rel="stylesheet" href="/static/styles.css?v=10" />
 </head>
 <body>
   <header class="topbar">
@@ -81,7 +81,8 @@
     </label>
     <label>AI Tier
       <select id="selAiLevel">
-        <option value="strong">Strong Baseline</option>
+        <option value="master">Master AI (Search + Value Net)</option>
+        <option value="strong" selected>Strong Baseline</option>
         <option value="basic">Basic</option>
         <option value="random">Random</option>
       </select>
@@ -97,6 +98,11 @@
   <main class="layout">
     <section class="board-col">
       <div id="winnerBanner" class="winner-banner" style="display:none;"></div>
+      <div id="thinkingBar" class="thinking-bar" style="display:none;">
+        <span class="thinking-dot"></span>
+        <span id="thinkingText">Thinking...</span>
+        <span id="thinkingTimer">0.0s</span>
+      </div>
 
       <!-- PTCGL-STYLE PLAYMAT -->
       <div class="playmat">
@@ -303,6 +309,6 @@
       if (el) { el.style.color = '#fca5a5'; el.textContent = 'JS Error: ' + e.message + ' @ line ' + e.lineno + ':' + e.colno; }
     });
   </script>
-  <script src="/static/app.js?v=9" onerror="var el=document.getElementById('uiMsg'); if(el){el.style.color='#fca5a5'; el.textContent='Failed to load /static/app.js';}"></script>
+  <script src="/static/app.js?v=10" onerror="var el=document.getElementById('uiMsg'); if(el){el.style.color='#fca5a5'; el.textContent='Failed to load /static/app.js';}"></script>
 </body>
 </html>

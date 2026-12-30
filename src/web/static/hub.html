@@ -106,12 +106,26 @@
             <button id="btnStepStart" class="mini">|<</button>
             <button id="btnStepPrev" class="mini">&larr; Prev</button>
             <input id="rngStep" type="range" min="0" max="0" value="0" style="flex:1;" />
-            <button id="btnStepNext" class="mini">Next ?</button>
+            <button id="btnStepNext" class="mini">Next &rarr;</button>
             <button id="btnStepEnd" class="mini">>|</button>
             <span id="lblStep" style="font-family:Consolas,monospace;font-size:12px;">0 / 0</span>
           </div>
-          <div style="margin-top:8px;display:flex;gap:8px;align-items:center;">
-            <button id="btnResumeReplay" class="coach-btn">Resume Live Match From This Step ?</button>
+          <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <label style="font-size:12px;color:#cbd5e1;">Mode
+              <select id="selReplayMode">
+                <option value="coaching" selected>Coaching</option>
+                <option value="regular">Regular</option>
+              </select>
+            </label>
+            <label style="font-size:12px;color:#cbd5e1;">AI Tier
+              <select id="selReplayAiLevel">
+                <option value="master">Master AI (Search + Value Net)</option>
+                <option value="strong" selected>Strong Baseline</option>
+                <option value="basic">Basic</option>
+                <option value="random">Random</option>
+              </select>
+            </label>
+            <button id="btnResumeReplay" class="coach-btn">Resume Live Match From This Step &rarr;</button>
           </div>
           <div id="replayBoard" class="rep-board"></div>
         </div>

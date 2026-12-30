@@ -75,7 +75,31 @@ def build_parser() -> argparse.ArgumentParser:
         "--ai-level",
         choices=VALID_AI_LEVELS,
         default="strong",
-        help="BaselineAgent level for both seats (default: strong).",
+        help="Agent tier for Deck A (or both seats if --opp-ai-level omitted; default: strong).",
+    )
+    parser.add_argument(
+        "--opp-ai-level",
+        choices=VALID_AI_LEVELS,
+        default=None,
+        help="Optional opponent AI tier (defaults to --ai-level).",
+    )
+    parser.add_argument(
+        "--p1-ai",
+        choices=VALID_AI_LEVELS,
+        default=None,
+        help="Repro mode only: explicit Player 1 AI tier override.",
+    )
+    parser.add_argument(
+        "--p2-ai",
+        choices=VALID_AI_LEVELS,
+        default=None,
+        help="Repro mode only: explicit Player 2 AI tier override.",
+    )
+    parser.add_argument(
+        "--move-budget",
+        type=float,
+        default=0.5,
+        help="Per-move search budget in seconds when using 'master' AI (0.05..20.0, default: 0.5).",
     )
     parser.add_argument(
         "--max-steps",
@@ -162,14 +186,21 @@ def _run_repro(args: argparse.Namespace) -> int:
             game_index=0,
             base_seed=args.base_seed,
             ai_level=args.ai_level,
+            opp_ai_level=args.opp_ai_level,
+            move_budget=args.move_budget,
             max_steps=args.max_steps,
             explicit_seed=args.repro_seed,
             force_seat_order=(p1_key, p2_key),
+            p1_ai=args.p1_ai,
+            p2_ai=args.p2_ai,
         )
     except BenchmarkValidationError as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 2
-    print(f"=== Repro Game Result (seed={res['seed']}, ai={args.ai_level}, max_steps={args.max_steps}) ===")
+    print(
+        f"=== Repro Game Result (seed={res['seed']}, p1_ai={res['p1_ai']}, "
+        f"p2_ai={res['p2_ai']}, budget={res['move_budget']}s, max_steps={args.max_steps}) ==="
+    )
     print(f"P1: {res['seat_p1']} vs P2: {res['seat_p2']}")
     print(
         f"Outcome: {res['outcome']} | Winner: {res['winner_deck']} (seat={res['seat_winner']}) | "
@@ -222,6 +253,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             opponents=opponents,
             games_per_pairing=args.games_per_pairing,
             ai_level=args.ai_level,
+            opp_ai_level=args.opp_ai_level,
+            move_budget=args.move_budget,
             base_seed=args.base_seed,
             max_steps=args.max_steps,
             workers=args.workers,

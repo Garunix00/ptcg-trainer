@@ -5,6 +5,7 @@ import gc
 import hashlib
 import io
 import json
+import math
 import os
 import re
 import sys
@@ -44,8 +45,41 @@ CORE_FOCUS_DECKS: tuple[str, ...] = (
     "mega_lucario_hariyama_las_vegas",
 )
 
-VALID_AI_LEVELS: tuple[str, ...] = ("strong", "basic", "random")
+VALID_AI_LEVELS: tuple[str, ...] = ("master", "strong", "basic", "random")
 VALID_FOCUS_MODES: tuple[str, ...] = ("full", "core", "custom")
+
+
+def _validate_move_budget(move_budget: float) -> float:
+    if isinstance(move_budget, bool):
+        raise BenchmarkValidationError(f"Invalid move_budget {move_budget!r}: must be a finite number.")
+    try:
+        mb = float(move_budget)
+    except (TypeError, ValueError) as exc:
+        raise BenchmarkValidationError(f"Invalid move_budget {move_budget!r}: must be a finite number.") from exc
+    if not math.isfinite(mb):
+        raise BenchmarkValidationError(f"Invalid move_budget {move_budget!r}: must be finite.")
+    return max(0.05, min(20.0, mb))
+
+
+def _build_seat_agent(
+    level: str,
+    self_deck_lines: list[str],
+    opp_deck_lines: list[str],
+    seed: int,
+    move_budget: float = 0.5,
+) -> Any:
+    if level == "master":
+        from src.ai.master_agent import MasterAgent
+
+        clamped = _validate_move_budget(move_budget)
+        return MasterAgent(
+            self_deck_lines=self_deck_lines,
+            opp_deck_lines=opp_deck_lines,
+            seed=seed,
+            time_budget_seconds=clamped,
+            max_determinizations=3,
+        )
+    return BaselineAgent(level=level, seed=seed)
 
 MAX_WORKERS = 2
 GC_INTERVAL_GAMES = 25
@@ -170,8 +204,15 @@ def _csv_safe(value: Any) -> str:
     return text
 
 
-def canonical_pair_key(deck_a: str, deck_b: str) -> tuple[str, str, str]:
-    """Return canonically ordered (deck_a, deck_b, 'deck_a__vs__deck_b')."""
+def canonical_pair_key(
+    deck_a: str,
+    deck_b: str,
+    *,
+    asymmetric: bool = False,
+) -> tuple[str, str, str]:
+    """Return ordered (deck_a, deck_b, 'deck_a__vs__deck_b'), sorted only when symmetric."""
+    if asymmetric:
+        return deck_a, deck_b, f"{deck_a}__vs__{deck_b}"
     a, b = sorted((deck_a, deck_b))
     return a, b, f"{a}__vs__{b}"
 
@@ -180,8 +221,10 @@ def build_pairings(
     focus: str = "full",
     decks: list[str] | None = None,
     opponents: list[str] | None = None,
+    *,
+    asymmetric: bool = False,
 ) -> list[tuple[str, str, str]]:
-    """Build deterministic, deduplicated canonical pairings for full (231), core (60), or custom modes."""
+    """Build deterministic pairings; preserve ordered deck_a->deck_b when asymmetric=True."""
     if focus not in VALID_FOCUS_MODES:
         raise BenchmarkValidationError(
             f"Invalid focus {focus!r}: must be one of {', '.join(VALID_FOCUS_MODES)}."
@@ -192,15 +235,20 @@ def build_pairings(
     pairs: list[tuple[str, str, str]] = []
 
     def _add(k1: str, k2: str) -> None:
-        a, b, pk = canonical_pair_key(k1, k2)
+        a, b, pk = canonical_pair_key(k1, k2, asymmetric=asymmetric)
         if pk not in seen:
             seen.add(pk)
             pairs.append((a, b, pk))
 
     if focus == "full":
-        for idx, k1 in enumerate(all_keys):
-            for k2 in all_keys[idx:]:
-                _add(k1, k2)
+        if asymmetric:
+            for k1 in all_keys:
+                for k2 in all_keys:
+                    _add(k1, k2)
+        else:
+            for idx, k1 in enumerate(all_keys):
+                for k2 in all_keys[idx:]:
+                    _add(k1, k2)
     elif focus == "core":
         for k1 in CORE_FOCUS_DECKS:
             for k2 in all_keys:
@@ -222,9 +270,16 @@ def build_pairings(
     return pairs
 
 
-def derive_game_seed(base_seed: int, deck_a: str, deck_b: str, game_index: int) -> int:
-    """Derive a deterministic 32-bit unsigned seed via BLAKE2b over canonical pair and game_index."""
-    a, b, _ = canonical_pair_key(deck_a, deck_b)
+def derive_game_seed(
+    base_seed: int,
+    deck_a: str,
+    deck_b: str,
+    game_index: int,
+    *,
+    asymmetric: bool = False,
+) -> int:
+    """Derive a deterministic 32-bit unsigned seed via BLAKE2b over pair key and game_index."""
+    a, b, _ = canonical_pair_key(deck_a, deck_b, asymmetric=asymmetric)
     payload = f"{int(base_seed)}|{a}|{b}|{int(game_index)}".encode("utf-8")
     digest = hashlib.blake2b(payload, digest_size=4).digest()
     return int.from_bytes(digest, "big", signed=False)
@@ -236,15 +291,23 @@ def compute_config_fingerprint(
     base_seed: int,
     max_steps: int,
     schema_version: str = SCHEMA_VERSION,
+    opp_ai_level: str | None = None,
+    move_budget: float = 0.5,
 ) -> str:
     """Compute a deterministic fingerprint verified across --resume runs."""
+    clamped_budget = _validate_move_budget(move_budget)
+    payload: dict[str, Any] = {
+        "ai_level": str(ai_level),
+        "base_seed": int(base_seed),
+        "max_steps": int(max_steps),
+        "schema_version": str(schema_version),
+    }
+    if opp_ai_level is not None and str(opp_ai_level) != str(ai_level):
+        payload["opp_ai_level"] = str(opp_ai_level)
+    if abs(clamped_budget - 0.5) > 1e-9 and ("master" in (ai_level, opp_ai_level)):
+        payload["move_budget"] = round(clamped_budget, 4)
     canonical = json.dumps(
-        {
-            "ai_level": str(ai_level),
-            "base_seed": int(base_seed),
-            "max_steps": int(max_steps),
-            "schema_version": str(schema_version),
-        },
+        payload,
         sort_keys=True,
         separators=(",", ":"),
     ).encode("utf-8")
@@ -267,9 +330,13 @@ def play_single_game(
     *,
     base_seed: int = 2028,
     ai_level: str = "strong",
+    opp_ai_level: str | None = None,
+    move_budget: float = 0.5,
     max_steps: int = 1200,
     explicit_seed: int | None = None,
     force_seat_order: tuple[str, str] | None = None,
+    p1_ai: str | None = None,
+    p2_ai: str | None = None,
     deck_lines_cache: dict[str, list[str]] | None = None,
 ) -> dict[str, Any]:
     """Play a single masked-observation game through EngineSession(..., mode='regular')."""
@@ -277,28 +344,44 @@ def play_single_game(
         raise BenchmarkValidationError(
             f"Invalid ai_level {ai_level!r}: must be one of {', '.join(VALID_AI_LEVELS)}."
         )
+    effective_opp = ai_level if opp_ai_level is None else str(opp_ai_level)
+    if effective_opp not in VALID_AI_LEVELS:
+        raise BenchmarkValidationError(
+            f"Invalid opp_ai_level {effective_opp!r}: must be one of {', '.join(VALID_AI_LEVELS)}."
+        )
     if max_steps < 1:
         raise BenchmarkValidationError("max_steps must be >= 1.")
+    clamped_budget = _validate_move_budget(move_budget)
 
-    a_canon, b_canon, pair_key = canonical_pair_key(deck_a, deck_b)
+    asymmetric = effective_opp != ai_level
+    a_canon, b_canon, pair_key = canonical_pair_key(deck_a, deck_b, asymmetric=asymmetric)
     if force_seat_order is not None:
         seat_p1, seat_p2 = force_seat_order
         swapped = seat_p1 != a_canon
+        eff_p1_ai = ai_level if p1_ai is None else str(p1_ai)
+        eff_p2_ai = effective_opp if p2_ai is None else str(p2_ai)
     else:
         swapped = (int(game_index) % 2) == 1
         seat_p1, seat_p2 = (b_canon, a_canon) if swapped else (a_canon, b_canon)
+        eff_p1_ai = effective_opp if swapped else ai_level
+        eff_p2_ai = ai_level if swapped else effective_opp
+
+    if eff_p1_ai not in VALID_AI_LEVELS:
+        raise BenchmarkValidationError(f"Invalid p1_ai {eff_p1_ai!r}: must be one of {', '.join(VALID_AI_LEVELS)}.")
+    if eff_p2_ai not in VALID_AI_LEVELS:
+        raise BenchmarkValidationError(f"Invalid p2_ai {eff_p2_ai!r}: must be one of {', '.join(VALID_AI_LEVELS)}.")
 
     seed = (
         int(explicit_seed)
         if explicit_seed is not None
-        else derive_game_seed(base_seed, a_canon, b_canon, game_index)
+        else derive_game_seed(base_seed, a_canon, b_canon, game_index, asymmetric=asymmetric)
     )
 
     d1_lines = _get_deck_lines(seat_p1, deck_lines_cache)
     d2_lines = _get_deck_lines(seat_p2, deck_lines_cache)
 
-    a1 = BaselineAgent(level=ai_level, seed=(seed * 3 + 1) & 0xFFFFFFFF)
-    a2 = BaselineAgent(level=ai_level, seed=(seed * 3 + 2) & 0xFFFFFFFF)
+    a1 = _build_seat_agent(eff_p1_ai, d1_lines, d2_lines, (seed * 3 + 1) & 0xFFFFFFFF, clamped_budget)
+    a2 = _build_seat_agent(eff_p2_ai, d2_lines, d1_lines, (seed * 3 + 2) & 0xFFFFFFFF, clamped_budget)
 
     last_actions: deque[str] = deque(maxlen=MAX_LAST_ACTIONS)
     steps = 0
@@ -398,6 +481,11 @@ def play_single_game(
         "seat_p1": seat_p1,
         "seat_p2": seat_p2,
         "swapped": swapped,
+        "p1_ai": eff_p1_ai,
+        "p2_ai": eff_p2_ai,
+        "ai_level": ai_level,
+        "opp_ai_level": effective_opp,
+        "move_budget": clamped_budget,
         "outcome": outcome,
         "winner_deck": winner_deck,
         "seat_winner": seat_winner,
@@ -427,6 +515,8 @@ def _run_pairing_worker(task: dict[str, Any]) -> dict[str, Any]:
     target_games = int(task["target_games"])
     base_seed = int(task["base_seed"])
     ai_level = str(task["ai_level"])
+    opp_ai_level = task.get("opp_ai_level")
+    move_budget = float(task.get("move_budget", 0.5))
     max_steps = int(task["max_steps"])
 
     results: list[dict[str, Any]] = []
@@ -437,6 +527,8 @@ def _run_pairing_worker(task: dict[str, Any]) -> dict[str, Any]:
             game_index,
             base_seed=base_seed,
             ai_level=ai_level,
+            opp_ai_level=opp_ai_level,
+            move_budget=move_budget,
             max_steps=max_steps,
             deck_lines_cache=_WORKER_DECK_CACHE,
         )
@@ -453,12 +545,18 @@ def _run_pairing_worker(task: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _empty_pairing_record(deck_a: str, deck_b: str, pair_key: str) -> dict[str, Any]:
+def _empty_pairing_record(
+    deck_a: str,
+    deck_b: str,
+    pair_key: str,
+    *,
+    asymmetric: bool = False,
+) -> dict[str, Any]:
     return {
         "pair_key": pair_key,
         "deck_a": deck_a,
         "deck_b": deck_b,
-        "is_mirror": deck_a == deck_b,
+        "is_mirror": False if asymmetric else (deck_a == deck_b),
         "games": 0,
         "a_wins": 0,
         "b_wins": 0,
@@ -524,6 +622,12 @@ def _merge_games_into_pairing(record: dict[str, Any], games: list[dict[str, Any]
                     "seed": int(g["seed"]),
                     "seat_p1": g["seat_p1"],
                     "seat_p2": g["seat_p2"],
+                    "swapped": bool(g.get("swapped", False)),
+                    "p1_ai": g.get("p1_ai"),
+                    "p2_ai": g.get("p2_ai"),
+                    "ai_level": g.get("ai_level"),
+                    "opp_ai_level": g.get("opp_ai_level"),
+                    "move_budget": g.get("move_budget"),
                     "outcome": outcome,
                     "winner_deck": g.get("winner_deck"),
                     "seat_winner": g.get("seat_winner"),
@@ -542,6 +646,12 @@ def _merge_games_into_pairing(record: dict[str, Any], games: list[dict[str, Any]
                     "seed": int(g["seed"]),
                     "seat_p1": g["seat_p1"],
                     "seat_p2": g["seat_p2"],
+                    "swapped": bool(g.get("swapped", False)),
+                    "p1_ai": g.get("p1_ai"),
+                    "p2_ai": g.get("p2_ai"),
+                    "ai_level": g.get("ai_level"),
+                    "opp_ai_level": g.get("opp_ai_level"),
+                    "move_budget": g.get("move_budget"),
                     "kind": outcome,
                     "crash_kind": g.get("crash_kind"),
                     "steps": int(g.get("steps", 0)),
@@ -574,9 +684,11 @@ def get_oriented_cell(
     pairings_map: dict[str, dict[str, Any]],
     row_deck: str,
     col_deck: str,
+    *,
+    asymmetric: bool = False,
 ) -> dict[str, Any] | None:
     """Return the oriented matchup cell from row_deck's perspective against col_deck."""
-    a, b, pk = canonical_pair_key(row_deck, col_deck)
+    a, b, pk = canonical_pair_key(row_deck, col_deck, asymmetric=asymmetric)
     rec = pairings_map.get(pk)
     if rec is None:
         return None
@@ -587,7 +699,7 @@ def get_oriented_cell(
     seat1_wins = int(rec["seat1_wins"])
     seat2_wins = int(rec["seat2_wins"])
 
-    if row_deck == col_deck:
+    if row_deck == col_deck and not asymmetric:
         return {
             "row_deck": row_deck,
             "col_deck": col_deck,
@@ -706,15 +818,18 @@ def build_summary_payload(
 
     anomalies, anomalies_truncated = _collect_sorted_anomalies(pairings_map, planned_pair_keys)
 
-    # Symmetric oriented matrix
+    opp_ai_cfg = str(config.get("opp_ai_level") or config.get("ai_level") or "strong")
+    asymmetric = opp_ai_cfg != str(config.get("ai_level") or "strong")
+
+    # Symmetric (or ordered asymmetric) oriented matrix
     matrix: dict[str, dict[str, dict[str, Any] | None]] = {}
     for row_k in ordered_decks:
         row_dict: dict[str, dict[str, Any] | None] = {}
         for col_k in ordered_decks:
-            row_dict[col_k] = get_oriented_cell(pairings_map, row_k, col_k)
+            row_dict[col_k] = get_oriented_cell(pairings_map, row_k, col_k, asymmetric=asymmetric)
         matrix[row_k] = row_dict
 
-    # Leaderboard excluding mirrors
+    # Leaderboard excluding mirrors (unless asymmetric tier duel)
     leaderboard: list[dict[str, Any]] = []
     for dk in ordered_decks:
         wins = 0
@@ -728,7 +843,7 @@ def build_summary_payload(
         even = 0
         unfav = 0
         for opp_k in ordered_decks:
-            if opp_k == dk:
+            if opp_k == dk and not asymmetric:
                 continue
             cell = matrix[dk].get(opp_k)
             if not cell or cell["games"] == 0:
@@ -788,7 +903,7 @@ def build_summary_payload(
         meta = PLAYABLE_DECKS[ck]
         matchups_list: list[dict[str, Any]] = []
         for opp_k in all_deck_keys:
-            cell = get_oriented_cell(pairings_map, ck, opp_k)
+            cell = get_oriented_cell(pairings_map, ck, opp_k, asymmetric=asymmetric)
             if cell is None:
                 continue
             if cell["is_mirror"]:
@@ -921,7 +1036,7 @@ def render_matrix_csv(summary: dict[str, Any]) -> str:
         row_vals = [_csv_safe(row_k)]
         for col_k in decks:
             cell = (matrix.get(row_k) or {}).get(col_k)
-            if row_k == col_k:
+            if row_k == col_k and (cell is None or cell.get("is_mirror", True)):
                 val = "MIRROR"
             elif cell is None or cell["decided_win_rate"] is None:
                 val = "N/A"
@@ -940,12 +1055,16 @@ def render_markdown_report(summary: dict[str, Any]) -> str:
     deck_keys = [d["key"] for d in decks]
     matrix = summary["matrix"]
     pairings = summary["pairings"]
+    opp_ai_lbl = cfg.get("opp_ai_level") or cfg["ai_level"]
+    mb_lbl = cfg.get("move_budget", 0.5)
+    asymmetric = str(opp_ai_lbl) != str(cfg["ai_level"])
 
     lines: list[str] = []
     lines.append(f"# Stage 5A Matchup Matrix Report — `{summary['run_id']}`")
     lines.append("")
     lines.append(
         f"- **Focus:** `{cfg['focus']}` | **AI Level:** `{cfg['ai_level']}` | "
+        f"**Opp AI Level:** `{opp_ai_lbl}` | **Move Budget:** `{mb_lbl}s` | "
         f"**Games/Pairing:** `{cfg['games_per_pairing']}` | **Base Seed:** `{cfg['base_seed']}` | "
         f"**Max Steps:** `{cfg['max_steps']}`"
     )
@@ -974,8 +1093,8 @@ def render_markdown_report(summary: dict[str, Any]) -> str:
         opp_short = PLAYABLE_DECKS[opp_k]["short"]
         row_cells = []
         for ck in CORE_FOCUS_DECKS:
-            cell = get_oriented_cell(pairings, ck, opp_k)
-            if ck == opp_k:
+            cell = get_oriented_cell(pairings, ck, opp_k, asymmetric=asymmetric)
+            if ck == opp_k and (cell is None or cell.get("is_mirror", True)):
                 row_cells.append("MIR")
             elif cell is None or cell["decided_win_rate"] is None:
                 row_cells.append("N/A")
@@ -1025,7 +1144,7 @@ def render_markdown_report(summary: dict[str, Any]) -> str:
         vals = []
         for ck in deck_keys:
             cell = (matrix.get(rk) or {}).get(ck)
-            if rk == ck:
+            if rk == ck and (cell is None or cell.get("is_mirror", True)):
                 vals.append("MIR")
             elif cell is None or cell["decided_win_rate"] is None:
                 vals.append("N/A")
@@ -1073,10 +1192,15 @@ def render_markdown_report(summary: dict[str, Any]) -> str:
             kind_lbl = anom["kind"]
             if anom.get("crash_kind"):
                 kind_lbl = f"{kind_lbl}:{anom['crash_kind']}"
+            p1_ai = anom.get("p1_ai") or (opp_ai_lbl if anom.get("swapped") else cfg["ai_level"])
+            p2_ai = anom.get("p2_ai") or (cfg["ai_level"] if anom.get("swapped") else opp_ai_lbl)
+            mb_val = anom.get("move_budget") if anom.get("move_budget") is not None else mb_lbl
             repro_cmd = (
                 f"python scripts/bench_stage5_matrix.py "
                 f"--repro-p1 {anom['seat_p1']} --repro-p2 {anom['seat_p2']} "
-                f"--repro-seed {anom['seed']} --ai-level {cfg['ai_level']} --max-steps {cfg['max_steps']}"
+                f"--repro-seed {anom['seed']} --ai-level {cfg['ai_level']} "
+                f"--opp-ai-level {opp_ai_lbl} --p1-ai {p1_ai} --p2-ai {p2_ai} "
+                f"--move-budget {mb_val} --max-steps {cfg['max_steps']}"
             )
             err_snippet = f" — `{anom['error_message']}`" if anom.get("error_message") else ""
             lines.append(
@@ -1168,6 +1292,8 @@ def run_benchmark_matrix(
     opponents: list[str] | None = None,
     games_per_pairing: int = 4,
     ai_level: str = "strong",
+    opp_ai_level: str | None = None,
+    move_budget: float = 0.5,
     base_seed: int = 2028,
     max_steps: int = 1200,
     workers: int = 1,
@@ -1176,11 +1302,17 @@ def run_benchmark_matrix(
     benchmarks_dir: Path | None = None,
     progress_cb: Callable[[dict[str, Any]], None] | None = None,
 ) -> dict[str, Any]:
-    """Run or resume a Stage 5A matchup matrix benchmark and write all 4 run artifacts."""
+    """Run or resume a Stage 5A/5B matchup matrix benchmark and write all 4 run artifacts."""
     if ai_level not in VALID_AI_LEVELS:
         raise BenchmarkValidationError(
             f"Invalid ai_level {ai_level!r}: must be one of {', '.join(VALID_AI_LEVELS)}."
         )
+    effective_opp = ai_level if opp_ai_level is None else str(opp_ai_level)
+    if effective_opp not in VALID_AI_LEVELS:
+        raise BenchmarkValidationError(
+            f"Invalid opp_ai_level {effective_opp!r}: must be one of {', '.join(VALID_AI_LEVELS)}."
+        )
+    clamped_budget = _validate_move_budget(move_budget)
     if games_per_pairing < 1:
         raise BenchmarkValidationError("games_per_pairing must be >= 1.")
     if max_steps < 1:
@@ -1188,6 +1320,7 @@ def run_benchmark_matrix(
     if workers < 1 or workers > MAX_WORKERS:
         raise BenchmarkValidationError(f"workers must be between 1 and {MAX_WORKERS}, got {workers}.")
 
+    asymmetric = effective_opp != ai_level
     base_dir = benchmarks_dir if benchmarks_dir is not None else BENCHMARKS_DIR
     base_dir.mkdir(parents=True, exist_ok=True)
 
@@ -1196,6 +1329,8 @@ def run_benchmark_matrix(
         base_seed=base_seed,
         max_steps=max_steps,
         schema_version=SCHEMA_VERSION,
+        opp_ai_level=opp_ai_level,
+        move_budget=clamped_budget,
     )
 
     created_at = _utc_now_iso()
@@ -1233,7 +1368,7 @@ def run_benchmark_matrix(
             raise BenchmarkCorruptError("Corrupt pairings map in checkpoint.json.")
         pairings_map = {str(k): dict(v) for k, v in stored_pairings.items()}
     else:
-        planned_pairs = build_pairings(focus=focus, decks=decks, opponents=opponents)
+        planned_pairs = build_pairings(focus=focus, decks=decks, opponents=opponents, asymmetric=asymmetric)
         if run_id is None:
             ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
             active_run_id = f"stage5a_{focus}_{ts}"
@@ -1247,6 +1382,8 @@ def run_benchmark_matrix(
             "opponents": list(opponents) if opponents else None,
             "games_per_pairing": int(games_per_pairing),
             "ai_level": ai_level,
+            "opp_ai_level": effective_opp,
+            "move_budget": clamped_budget,
             "base_seed": int(base_seed),
             "max_steps": int(max_steps),
             "workers": int(workers),
@@ -1260,7 +1397,7 @@ def run_benchmark_matrix(
     for a, b, pk in planned_pairs:
         rec = pairings_map.get(pk)
         if rec is None:
-            rec = _empty_pairing_record(a, b, pk)
+            rec = _empty_pairing_record(a, b, pk, asymmetric=asymmetric)
             pairings_map[pk] = rec
         done_games = int(rec["games"])
         if done_games < target_games:
@@ -1273,6 +1410,8 @@ def run_benchmark_matrix(
                     "target_games": target_games,
                     "base_seed": int(base_seed),
                     "ai_level": ai_level,
+                    "opp_ai_level": effective_opp,
+                    "move_budget": clamped_budget,
                     "max_steps": int(max_steps),
                 }
             )
@@ -1389,6 +1528,8 @@ def list_benchmark_runs(benchmarks_dir: Path | None = None) -> list[dict[str, An
                 "updated_at": data.get("updated_at", ""),
                 "focus": cfg.get("focus", ""),
                 "ai_level": cfg.get("ai_level", ""),
+                "opp_ai_level": cfg.get("opp_ai_level", cfg.get("ai_level", "")),
+                "move_budget": cfg.get("move_budget", 0.5),
                 "games_per_pairing": cfg.get("games_per_pairing", 0),
                 "base_seed": cfg.get("base_seed", 0),
                 "planned_pairings": totals.get("planned_pairings", 0),

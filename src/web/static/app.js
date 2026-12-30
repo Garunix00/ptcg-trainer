@@ -38,7 +38,45 @@ function escapeHtml(str) {
     .replace(/&/g, "\x26amp;")
     .replace(/</g, "\x26lt;")
     .replace(/>/g, "\x26gt;")
-    .replace(/"/g, "\x26quot;");
+    .replace(/"/g, "\x26quot;")
+    .replace(/'/g, "\x26#39;");
+}
+
+function safeImgUrl(url) {
+  const s = String(url || "").trim();
+  if (!s) return "";
+  if (s.startsWith("/") && !s.startsWith("//")) return s;
+  if (s.startsWith("https://") || s.startsWith("http://")) return s;
+  return "";
+}
+
+let thinkingIntervalId = null;
+let thinkingStartedMs = 0;
+
+function setBusy(isBusy, label) {
+  busy = Boolean(isBusy);
+  if (document.body) {
+    document.body.classList.toggle("ui-busy", busy);
+  }
+  const bar = document.getElementById("thinkingBar");
+  const txt = document.getElementById("thinkingText");
+  const timer = document.getElementById("thinkingTimer");
+  if (thinkingIntervalId !== null) {
+    clearInterval(thinkingIntervalId);
+    thinkingIntervalId = null;
+  }
+  if (busy && bar) {
+    thinkingStartedMs = Date.now();
+    if (txt) txt.textContent = label || "Thinking...";
+    if (timer) timer.textContent = "0.0s";
+    bar.style.display = "flex";
+    thinkingIntervalId = setInterval(() => {
+      const tEl = document.getElementById("thinkingTimer");
+      if (tEl) tEl.textContent = ((Date.now() - thinkingStartedMs) / 1000).toFixed(1) + "s";
+    }, 100);
+  } else if (bar) {
+    bar.style.display = "none";
+  }
 }
 
 function energyClass(e) {
@@ -57,8 +95,9 @@ function renderPokemonCard(mon, role, benchSlot) {
   const prizeClass = mon.prizes === 3 ? "prize-3" : mon.prizes === 2 ? "prize-2" : "";
   const prizeTagClass = mon.prizes === 3 ? "p3" : mon.prizes === 2 ? "p2" : "";
   const roleClass = role === "you-active" ? "active-mon" : role === "opp-active" ? "opp-active-mon" : "";
-  const imgHtml = mon.image_url
-    ? `<img class="card-art" src="${escapeHtml(mon.image_url)}" alt="${escapeHtml(mon.name)}" />`
+  const safeMonImg = safeImgUrl(mon.image_url);
+  const imgHtml = safeMonImg
+    ? `<img class="card-art" src="${escapeHtml(safeMonImg)}" alt="${escapeHtml(mon.name)}" />`
     : "";
   const energyHtml = (mon.energy || [])
     .map((e) => `<span class="energy-pip ${energyClass(e)}">${escapeHtml(e.slice(0, 3))}</span>`)
@@ -155,8 +194,9 @@ function renderPrizeStack(count, isOpp) {
 
 function renderDeckDiscard(deckCount, discardList, modalTitle, sideKey) {
   const topCard = discardList.length ? discardList[discardList.length - 1] : null;
-  const discArt = topCard && topCard.image_url
-    ? `<img src="${escapeHtml(topCard.image_url)}" alt="${escapeHtml(topCard.name)}" />`
+  const safeDiscImg = topCard ? safeImgUrl(topCard.image_url) : "";
+  const discArt = safeDiscImg
+    ? `<img src="${escapeHtml(safeDiscImg)}" alt="${escapeHtml(topCard.name)}" />`
     : `<div class="pile-num">${discardList.length}</div>`;
   return `
     <div class="pile-pair">
@@ -173,8 +213,9 @@ function renderDeckDiscard(deckCount, discardList, modalTitle, sideKey) {
 }
 
 function renderHandCard(card, handIdx) {
-  const imgHtml = card.image_url
-    ? `<img src="${escapeHtml(card.image_url)}" alt="${escapeHtml(card.name)}" draggable="false" />`
+  const safeHandImg = safeImgUrl(card.image_url);
+  const imgHtml = safeHandImg
+    ? `<img src="${escapeHtml(safeHandImg)}" alt="${escapeHtml(card.name)}" draggable="false" />`
     : "";
   const inspectId = registerInspectCard({ kind: "card", card: card });
   const isHand = typeof handIdx === "number";
@@ -221,8 +262,9 @@ async function openCardInspector(inspectId, boardCtx) {
   if (!modal || !titleEl || !bodyEl) return;
 
   titleEl.textContent = c.name + (c.set_name ? ` (${c.set_name} ${c.number || ""})` : "");
-  const initialImg = c.image_url
-    ? `<img src="${escapeHtml(c.image_url)}" alt="${escapeHtml(c.name)}" />`
+  const safeInitImg = safeImgUrl(c.image_url);
+  const initialImg = safeInitImg
+    ? `<img src="${escapeHtml(safeInitImg)}" alt="${escapeHtml(c.name)}" />`
     : `<div style="color:#64748b;padding:40px 12px;text-align:center;">No cached art</div>`;
   bodyEl.innerHTML = `
     <div class="inspect-art-wrap">${initialImg}</div>
@@ -237,7 +279,7 @@ async function openCardInspector(inspectId, boardCtx) {
       number: c.number || "",
     });
     const info = await (await fetch("/api/card/info?" + q.toString())).json();
-    const artUrl = info.image_url || c.image_url;
+    const artUrl = safeImgUrl(info.image_url || c.image_url);
     const artHtml = artUrl
       ? `<img src="${escapeHtml(artUrl)}" alt="${escapeHtml(info.name || c.name)}" />`
       : `<div style="color:#64748b;padding:40px 12px;text-align:center;">No cached art</div>`;
@@ -262,7 +304,8 @@ async function openCardInspector(inspectId, boardCtx) {
       if (attList.length) {
         attChipsHtml = `<div class="inspect-att-grid">` + attList.map((att) => {
           const aId = registerInspectCard({ kind: "card", card: att });
-          const img = att.image_url ? `<img src="${escapeHtml(att.image_url)}" alt="${escapeHtml(att.name)}" />` : "";
+          const safeAttImg = safeImgUrl(att.image_url);
+          const img = safeAttImg ? `<img src="${escapeHtml(safeAttImg)}" alt="${escapeHtml(att.name)}" />` : "";
           return `<div class="inspect-att-chip" onclick="openCardInspector(${aId})">${img}<span>${escapeHtml(att.name)} <small style="color:#94a3b8;">(${escapeHtml(att.kind)})</small></span></div>`;
         }).join("") + `</div>`;
       }
@@ -385,6 +428,12 @@ function openDiscardModal(title, cards) {
 }
 
 function renderEmptyBoard() {
+  const btnCoach = document.getElementById("btnCoach");
+  const btnUndo = document.getElementById("btnUndo");
+  const coachPanel = document.getElementById("coachPanel");
+  if (btnCoach) btnCoach.style.display = "";
+  if (btnUndo) btnUndo.style.display = "";
+  if (coachPanel) coachPanel.style.display = "";
   document.getElementById("oppBench").innerHTML = renderBench5([]);
   document.getElementById("yourBench").innerHTML = renderBench5([]);
   document.getElementById("oppActive").innerHTML = `<div class="empty-slot" style="width:148px;min-height:165px;">Opp Active</div>`;
@@ -454,18 +503,62 @@ function renderState(st) {
   document.getElementById("statusPills").innerHTML = pills.join("");
 
   const isCoach = st.mode === "coaching";
-  document.getElementById("btnCoach").disabled = !isCoach || st.done || busy;
-  document.getElementById("btnUndo").disabled = !isCoach || busy;
+  const isRegular = st.mode === "regular";
+  const btnCoach = document.getElementById("btnCoach");
+  const btnUndo = document.getElementById("btnUndo");
+  const coachPanel = document.getElementById("coachPanel");
+  if (btnCoach) {
+    btnCoach.style.display = isRegular ? "none" : "";
+    btnCoach.disabled = !isCoach || st.done || busy;
+  }
+  if (btnUndo) {
+    btnUndo.style.display = isRegular ? "none" : "";
+    btnUndo.disabled = !isCoach || busy;
+  }
+  if (coachPanel) {
+    coachPanel.style.display = isRegular ? "none" : "";
+  }
   document.getElementById("btnSaveReplay").disabled = busy;
   document.getElementById("chkLiveHideOdds").checked = Boolean(st.hide_odds);
   document.getElementById("chkLiveHideOdds").disabled = !isCoach;
 
   const wb = document.getElementById("winnerBanner");
+  wb.textContent = "";
   if (st.done) {
-    const nextBtn = st.can_next_bo3_game
-      ? `<button class="primary" onclick="startNextBo3Game()">Start Game ${st.match_score.game_number + 1}</button>`
-      : "";
-    wb.innerHTML = `<span>Game ${st.match_score.game_number} Complete \u00b7 Winner: ${escapeHtml(st.winner)} (Score: ${st.match_score.p1_wins}-${st.match_score.p2_wins}-${st.match_score.ties})</span>${nextBtn}`;
+    const summarySpan = document.createElement("span");
+    summarySpan.textContent = `Game ${st.match_score.game_number} Complete \u00b7 Winner: ${st.winner} (Score: ${st.match_score.p1_wins}-${st.match_score.p2_wins}-${st.match_score.ties})`;
+    wb.appendChild(summarySpan);
+    if (isCoach) {
+      const revBtn = document.createElement("button");
+      revBtn.id = "btnViewPostgameReview";
+      revBtn.type = "button";
+      revBtn.textContent = "Post-Game Mistake Review";
+      revBtn.addEventListener("click", async () => {
+        try {
+          const res = await fetch("/api/match/review");
+          if (res.ok) {
+            const data = await res.json();
+            if (currentState && currentState.coach) {
+              currentState.coach.mistake_review = data.review || data;
+              renderCoach(currentState);
+            }
+          }
+        } catch (_e) {
+          // ignore if panel already rendered
+        }
+        const revEl = document.getElementById("coachReviewSection");
+        if (revEl) revEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      });
+      wb.appendChild(revBtn);
+    }
+    if (st.can_next_bo3_game) {
+      const nextBtn = document.createElement("button");
+      nextBtn.className = "primary";
+      nextBtn.type = "button";
+      nextBtn.textContent = `Start Game ${st.match_score.game_number + 1}`;
+      nextBtn.addEventListener("click", startNextBo3Game);
+      wb.appendChild(nextBtn);
+    }
     wb.style.display = "flex";
   } else {
     wb.style.display = "none";
@@ -498,8 +591,9 @@ function renderState(st) {
     stadSlot.className = "table-card-slot filled";
     stadSlot.onclick = () => openCardInspector(sId);
     stadSlot.title = "Click to inspect " + stad.name;
+    const safeStadImg = safeImgUrl(stad.image_url);
     stadSlot.innerHTML =
-      (stad.image_url ? `<img src="${escapeHtml(stad.image_url)}" alt="${escapeHtml(stad.name)}" />` : "") +
+      (safeStadImg ? `<img src="${escapeHtml(safeStadImg)}" alt="${escapeHtml(stad.name)}" />` : "") +
       `<div class="table-card-name">${escapeHtml(stad.name)}</div>`;
   } else {
     stadSlot.className = "table-card-slot";
@@ -516,8 +610,9 @@ function renderState(st) {
     trZone.className = "table-card-slot trainer-filled";
     trZone.onclick = () => openCardInspector(tId);
     trZone.title = "Click to inspect " + lastTr.name;
+    const safeTrImg = safeImgUrl(lastTr.image_url);
     trZone.innerHTML =
-      (lastTr.image_url ? `<img src="${escapeHtml(lastTr.image_url)}" alt="${escapeHtml(lastTr.name)}" />` : "") +
+      (safeTrImg ? `<img src="${escapeHtml(safeTrImg)}" alt="${escapeHtml(lastTr.name)}" />` : "") +
       `<div class="table-card-name">${escapeHtml(lastTr.name)}</div>` +
       `<div class="table-card-sub">${escapeHtml(lastTr.actor)} \u00b7 ${escapeHtml(lastTr.kind)} (T${lastTr.turn})</div>`;
   } else {
@@ -563,21 +658,40 @@ function renderState(st) {
     pb.style.display = "none";
   }
 
-  const recIdx =
-    st.coach && st.coach.pre_move_advice ? st.coach.pre_move_advice.action_index : null;
+  const topLines = (st.coach && Array.isArray(st.coach.top_lines)) ? st.coach.top_lines : [];
+  const recIdx = topLines.length
+    ? topLines[0].action_index
+    : (st.coach && st.coach.pre_move_advice ? st.coach.pre_move_advice.action_index : null);
+  const altIndices = new Set(topLines.slice(1, 3).map((l) => l.action_index));
   const actions = st.legal_actions || [];
   document.getElementById("actionCount").textContent = actions.length + " distinct move(s)";
   const grid = document.getElementById("actionsGrid");
+  grid.textContent = "";
   if (st.done) {
-    grid.innerHTML = "<span style='color:#94a3b8;'>Game over. Start a new match or next Bo3 game.</span>";
+    const doneSpan = document.createElement("span");
+    doneSpan.style.color = "#94a3b8";
+    doneSpan.textContent = "Game over. Start a new match or next Bo3 game.";
+    grid.appendChild(doneSpan);
   } else {
-    grid.innerHTML = actions
-      .map((a) => {
-        const dup = a.duplicate_count > 1 ? ` <span style="opacity:0.7;">(\u00d7${a.duplicate_count})</span>` : "";
-        const recClass = recIdx === a.index ? "recommended" : "";
-        return `<button class="act-btn cat-${escapeHtml(a.category)} ${recClass}" onclick="sendAction(${a.index})">${escapeHtml(a.label)}${dup}</button>`;
-      })
-      .join("");
+    actions.forEach((a) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      const cat = String(a.category || "other").replace(/[^a-zA-Z0-9_-]/g, "");
+      let cls = `act-btn cat-${cat}`;
+      if (recIdx === a.index) cls += " recommended";
+      else if (altIndices.has(a.index)) cls += " recommended-alt";
+      btn.className = cls;
+      btn.dataset.actionIndex = String(a.index);
+      btn.textContent = a.label || "";
+      if (a.duplicate_count > 1) {
+        const dupSpan = document.createElement("span");
+        dupSpan.style.opacity = "0.7";
+        dupSpan.textContent = ` (\u00d7${a.duplicate_count})`;
+        btn.appendChild(dupSpan);
+      }
+      btn.addEventListener("click", () => sendAction(a.index));
+      grid.appendChild(btn);
+    });
   }
 
   renderCoach(st);
@@ -607,91 +721,412 @@ function renderState(st) {
   }
 }
 
+function makeGradeBadge(grade) {
+  const g = String(grade || "").toUpperCase().replace(/[^A-Z]/g, "");
+  const label = g || "GOOD";
+  const badge = document.createElement("span");
+  badge.className = "grade-badge grade-" + label.toLowerCase();
+  badge.textContent = label;
+  return badge;
+}
+
+function highlightActionButton(actionIdx) {
+  if (actionIdx === null || actionIdx === undefined) return;
+  const btns = document.querySelectorAll("#actionsGrid .act-btn");
+  btns.forEach((b) => b.classList.remove("coach-focus"));
+  const match = document.querySelector(`#actionsGrid .act-btn[data-action-index="${Number(actionIdx)}"]`);
+  if (match) {
+    match.classList.add("coach-focus");
+    match.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+}
+
 function renderCoach(st) {
   const body = document.getElementById("coachBody");
+  if (!body) return;
+  body.textContent = "";
   if (st.mode !== "coaching" || !st.coach) {
-    body.innerHTML =
-      "<div class='coach-note'><b>Regular Mode Active:</b> Live Coach, Pre-Move Advice, and Undo are disabled for realistic tournament practice.</div>";
+    const note = document.createElement("div");
+    note.className = "coach-note";
+    const b = document.createElement("b");
+    b.textContent = "Regular Mode Active: ";
+    note.appendChild(b);
+    note.appendChild(
+      document.createTextNode("Live Coach, Pre-Move Advice, and Undo are disabled for realistic tournament practice.")
+    );
+    body.appendChild(note);
     return;
   }
 
   const c = st.coach;
-  let html = "";
+  const oddsHidden = Boolean(c.odds_hidden);
 
-  if (c.pre_move_advice) {
-    html += `<div class="advice-box"><b>Coach Recommends:</b> ${escapeHtml(c.pre_move_advice.action_label)}</div>`;
+  // 1. Win Equity Bar
+  const eqWrap = document.createElement("div");
+  eqWrap.className = "win-equity-wrap";
+  const eqHdr = document.createElement("div");
+  eqHdr.className = "win-equity-hdr";
+  const eqTitle = document.createElement("span");
+  eqTitle.textContent = "Win Equity";
+  eqHdr.appendChild(eqTitle);
+  const eqVal = document.createElement("span");
+  if (!oddsHidden && typeof c.win_prob_pct === "number" && !Number.isNaN(c.win_prob_pct)) {
+    eqVal.textContent = c.win_prob_pct.toFixed(1) + "%";
+  } else {
+    eqVal.textContent = "Hidden";
   }
+  eqHdr.appendChild(eqVal);
+  eqWrap.appendChild(eqHdr);
+
+  if (!oddsHidden && typeof c.win_prob_pct === "number" && !Number.isNaN(c.win_prob_pct)) {
+    const bar = document.createElement("div");
+    bar.className = "win-equity-bar";
+    const fill = document.createElement("div");
+    fill.className = "win-equity-fill";
+    fill.style.width = Math.max(0, Math.min(100, c.win_prob_pct)) + "%";
+    bar.appendChild(fill);
+    eqWrap.appendChild(bar);
+  }
+  const eqSub = document.createElement("div");
+  eqSub.className = "win-equity-sub";
+  eqSub.textContent = oddsHidden
+    ? "Win/Draw/Prize odds hidden."
+    : (c.win_prob_reliability || "Calibrated Stage 5B Evaluation");
+  eqWrap.appendChild(eqSub);
+  body.appendChild(eqWrap);
+
+  // 2. Last Move Review Badge
+  if (c.last_move_review && c.last_move_review.grade) {
+    const rev = c.last_move_review;
+    const revBox = document.createElement("div");
+    revBox.className = "move-review-box";
+    const topRow = document.createElement("div");
+    topRow.style.display = "flex";
+    topRow.style.alignItems = "center";
+    topRow.style.gap = "6px";
+    topRow.style.flexWrap = "wrap";
+    topRow.appendChild(makeGradeBadge(rev.grade));
+    const chosenTxt = document.createElement("span");
+    let label = `Last Move: ${rev.chosen_label || ""}`;
+    if (!oddsHidden && typeof rev.equity_delta_pct === "number" && !Number.isNaN(rev.equity_delta_pct)) {
+      const sign = rev.equity_delta_pct >= 0 ? "+" : "";
+      label += ` (${sign}${rev.equity_delta_pct.toFixed(1)}%)`;
+    }
+    chosenTxt.textContent = label;
+    topRow.appendChild(chosenTxt);
+    revBox.appendChild(topRow);
+    const revNote = rev.why || rev.note || "";
+    if (revNote) {
+      const noteDiv = document.createElement("div");
+      noteDiv.style.color = "#cbd5e1";
+      noteDiv.style.fontSize = "11px";
+      noteDiv.style.marginTop = "3px";
+      noteDiv.textContent = revNote;
+      revBox.appendChild(noteDiv);
+    }
+    body.appendChild(revBox);
+  }
+
+  // 3. Top-3 Search Lines
+  const lines = (Array.isArray(c.top_lines) && c.top_lines.length)
+    ? c.top_lines
+    : (c.pre_move_advice
+      ? [{
+          rank: 1,
+          action_index: c.pre_move_advice.action_index,
+          action_label: c.pre_move_advice.action_label,
+          turn_plan: [],
+          win_equity_pct: c.win_prob_pct,
+          equity_delta_pct: 0.0,
+          grade_label: "EXCELLENT",
+          why_plain_english: c.last_coach_note || "",
+          citations: [],
+        }]
+      : []);
+
+  if (lines.length) {
+    const listEl = document.createElement("div");
+    listEl.className = "coach-lines-list";
+    lines.slice(0, 3).forEach((line, idx) => {
+      const card = document.createElement("div");
+      card.className = "coach-line-card " + (idx === 0 ? "recommended" : "recommended-alt");
+      card.title = "Click to highlight this move button";
+      card.addEventListener("click", () => highlightActionButton(line.action_index));
+
+      const hdr = document.createElement("div");
+      hdr.className = "coach-line-hdr";
+      const left = document.createElement("span");
+      left.textContent = `#${line.rank || idx + 1} ${line.action_label || ""}`;
+      hdr.appendChild(left);
+
+      const right = document.createElement("span");
+      right.style.display = "inline-flex";
+      right.style.alignItems = "center";
+      right.style.gap = "5px";
+      if (line.grade_label) {
+        right.appendChild(makeGradeBadge(line.grade_label));
+      }
+      if (!oddsHidden && typeof line.win_equity_pct === "number" && !Number.isNaN(line.win_equity_pct)) {
+        const eqSpan = document.createElement("span");
+        eqSpan.style.fontSize = "11px";
+        eqSpan.style.color = "#86efac";
+        eqSpan.textContent = line.win_equity_pct.toFixed(1) + "%";
+        right.appendChild(eqSpan);
+      }
+      hdr.appendChild(right);
+      card.appendChild(hdr);
+
+      if (Array.isArray(line.turn_plan) && line.turn_plan.length > 1) {
+        const planDiv = document.createElement("div");
+        planDiv.className = "coach-line-plan";
+        planDiv.textContent = "Line: " + line.turn_plan.join(" -> ");
+        card.appendChild(planDiv);
+      }
+      if (line.why_plain_english) {
+        const whyDiv = document.createElement("div");
+        whyDiv.className = "coach-line-why";
+        whyDiv.textContent = line.why_plain_english;
+        card.appendChild(whyDiv);
+      }
+      if (Array.isArray(line.citations) && line.citations.length) {
+        const citList = document.createElement("div");
+        citList.className = "citation-list";
+        line.citations.forEach((cit) => {
+          const pill = document.createElement("span");
+          const isPriv = Boolean(cit && (cit.is_private || String(cit.expert || "").startsWith("Local Private Note")));
+          pill.className = "citation-pill" + (isPriv ? " citation-private" : "");
+          if (typeof cit === "string") {
+            pill.textContent = cit;
+          } else {
+            const src = cit.expert || cit.source || "Expert Note";
+            const summary = cit.advice || cit.summary || cit.text || "";
+            const clipped = summary.length > 140 ? summary.slice(0, 137) + "..." : summary;
+            pill.textContent = clipped ? `${src}: ${clipped}` : src;
+            if (summary) pill.title = summary;
+          }
+          citList.appendChild(pill);
+        });
+        card.appendChild(citList);
+      }
+      listEl.appendChild(card);
+    });
+    body.appendChild(listEl);
+  }
+
   if (c.last_coach_note) {
-    html += `<div class="coach-note">${escapeHtml(c.last_coach_note)}</div>`;
+    const note = document.createElement("div");
+    note.className = "coach-note";
+    note.textContent = c.last_coach_note;
+    body.appendChild(note);
   }
 
+  // 4. Denial Warnings
   if (c.denial_warnings && c.denial_warnings.length) {
-    html += c.denial_warnings.map((w) => `<div class="warning-box"><b>WARNING:</b> ${escapeHtml(w)}</div>`).join("");
+    c.denial_warnings.forEach((w) => {
+      const wb = document.createElement("div");
+      wb.className = "warning-box";
+      const b = document.createElement("b");
+      b.textContent = "WARNING: ";
+      wb.appendChild(b);
+      wb.appendChild(document.createTextNode(w));
+      body.appendChild(wb);
+    });
   } else {
-    html += `<div class="ok-box">No immediate lethal prize-map leaks detected.</div>`;
+    const ok = document.createElement("div");
+    ok.className = "ok-box";
+    ok.textContent = "No immediate lethal prize-map leaks detected.";
+    body.appendChild(ok);
   }
 
-  const yourMap = (c.your_easiest_map || []).join(" -> ") || "None";
-  const oppMap = (c.opponent_easiest_map || []).join(" -> ") || "None";
-  html += `
-    <div style="margin-bottom:8px;font-size:12px;">
-      <div><b>Your Easiest Map:</b> ${escapeHtml(yourMap)}</div>
-      <div style="margin-top:4px;"><b>Opp Easiest Map:</b> ${escapeHtml(oppMap)}</div>
-    </div>
-  `;
+  // 5. Opponent Counter-Play
+  const cpList = Array.isArray(c.opponent_counterplay) ? c.opponent_counterplay : [];
+  if (cpList.length) {
+    const cpBox = document.createElement("div");
+    cpBox.className = "counterplay-section";
+    const cpTitle = document.createElement("div");
+    cpTitle.className = "counterplay-title";
+    cpTitle.textContent = "Opponent Counter-Play";
+    cpBox.appendChild(cpTitle);
+    cpList.slice(0, 3).forEach((cp) => {
+      const item = document.createElement("div");
+      item.className = "counterplay-item";
+      const hdr = document.createElement("div");
+      const b = document.createElement("b");
+      b.textContent = cp.action || "Expected Response";
+      hdr.appendChild(b);
+      if (!oddsHidden && typeof cp.likelihood_pct === "number" && !Number.isNaN(cp.likelihood_pct)) {
+        const lk = document.createElement("span");
+        lk.style.color = "#fca5a5";
+        lk.textContent = ` (${cp.likelihood_pct.toFixed(0)}%)`;
+        hdr.appendChild(lk);
+      }
+      item.appendChild(hdr);
+      if (cp.description) {
+        const desc = document.createElement("div");
+        desc.style.color = "#cbd5e1";
+        desc.textContent = cp.description;
+        item.appendChild(desc);
+      }
+      cpBox.appendChild(item);
+    });
+    body.appendChild(cpBox);
+  }
 
-  html += `<div style="font-size:11px;color:#94a3b8;margin-bottom:4px;">${escapeHtml(c.threat_reliability)}</div>`;
+  // 6. Collapsible Prize Map, Threats & Draw Odds
+  const details = document.createElement("details");
+  details.className = "coach-details";
+  const summary = document.createElement("summary");
+  summary.textContent = "Prize Map, Threats & Draw Odds";
+  details.appendChild(summary);
+
+  const mapDiv = document.createElement("div");
+  mapDiv.style.margin = "8px 0";
+  mapDiv.style.fontSize = "12px";
+  const m1 = document.createElement("div");
+  const m1b = document.createElement("b");
+  m1b.textContent = "Your Easiest Map: ";
+  m1.appendChild(m1b);
+  m1.appendChild(document.createTextNode((c.your_easiest_map || []).join(" -> ") || "None"));
+  mapDiv.appendChild(m1);
+  const m2 = document.createElement("div");
+  m2.style.marginTop = "4px";
+  const m2b = document.createElement("b");
+  m2b.textContent = "Opp Easiest Map: ";
+  m2.appendChild(m2b);
+  m2.appendChild(document.createTextNode((c.opponent_easiest_map || []).join(" -> ") || "None"));
+  mapDiv.appendChild(m2);
+  details.appendChild(mapDiv);
+
+  const relDiv = document.createElement("div");
+  relDiv.style.fontSize = "11px";
+  relDiv.style.color = "#94a3b8";
+  relDiv.style.marginBottom = "4px";
+  relDiv.textContent = c.threat_reliability || "";
+  details.appendChild(relDiv);
+
   if (c.threats && c.threats.length) {
-    html += c.threats
-      .slice(0, 4)
-      .map((t) => {
-        const nextPct = Math.round((t.estimated_likelihood || 0) * 100);
-        const handPct = Math.round((t.in_hand_prob || 0) * 100);
-        return `
-          <div class="threat-item">
-            <div><b>${escapeHtml(t.name)}</b> \u00b7 <span style="color:#fca5a5;">${nextPct}% next / ${handPct}% hand</span></div>
-            <div style="color:#cbd5e1;">${escapeHtml(t.mitigation)}</div>
-            <div style="color:#94a3b8;font-size:11px;">Cost: ${escapeHtml(t.play_around_cost)}</div>
-          </div>
-        `;
-      })
-      .join("");
+    c.threats.slice(0, 4).forEach((t) => {
+      const ti = document.createElement("div");
+      ti.className = "threat-item";
+      const hdr = document.createElement("div");
+      const b = document.createElement("b");
+      b.textContent = t.name || "";
+      hdr.appendChild(b);
+      if (!oddsHidden && typeof t.estimated_likelihood === "number" && typeof t.in_hand_prob === "number") {
+        const nextPct = Math.round(t.estimated_likelihood * 100);
+        const handPct = Math.round(t.in_hand_prob * 100);
+        const sp = document.createElement("span");
+        sp.style.color = "#fca5a5";
+        sp.textContent = `${nextPct}% next / ${handPct}% hand`;
+        hdr.appendChild(document.createTextNode(" \u00b7 "));
+        hdr.appendChild(sp);
+      }
+      ti.appendChild(hdr);
+      if (t.mitigation) {
+        const mit = document.createElement("div");
+        mit.style.color = "#cbd5e1";
+        mit.textContent = t.mitigation;
+        ti.appendChild(mit);
+      }
+      if (t.play_around_cost) {
+        const cost = document.createElement("div");
+        cost.style.color = "#94a3b8";
+        cost.style.fontSize = "11px";
+        cost.textContent = "Cost: " + t.play_around_cost;
+        ti.appendChild(cost);
+      }
+      details.appendChild(ti);
+    });
   } else {
-    html += `<div style="font-size:12px;color:#94a3b8;">No high-priority opponent threats right now.</div>`;
+    const emptyThr = document.createElement("div");
+    emptyThr.style.fontSize = "12px";
+    emptyThr.style.color = "#94a3b8";
+    emptyThr.textContent = "No high-priority opponent threats right now.";
+    details.appendChild(emptyThr);
   }
 
-  if (!c.odds_hidden) {
-    html += `
-      <div style="margin-top:10px;padding-top:8px;border-top:1px solid #334155;">
-        <div style="font-size:12.5px;"><b>Est. Win Prob:</b> ${c.win_prob_pct}%</div>
-        <div style="font-size:10.5px;color:#94a3b8;">${escapeHtml(c.win_prob_reliability)}</div>
-      </div>
-    `;
+  if (!oddsHidden) {
     const entries = Object.entries(c.draw_and_prize_odds || {}).slice(0, 6);
     if (entries.length) {
-      const rows = entries
-        .map(
-          ([k, v]) =>
-            `<tr><td>${escapeHtml(k)}</td><td>${v.unseen_copies}</td><td>${v.draw_next_card_pct}%</td><td>${v.at_least_one_prized_pct}%</td></tr>`
-        )
-        .join("");
-      html += `
-        <table class="odds-table">
-          <thead><tr><th>Key Card</th><th>Left</th><th>Draw 1</th><th>Prized</th></tr></thead>
-          <tbody>${rows}</tbody>
-        </table>
-      `;
+      const tbl = document.createElement("table");
+      tbl.className = "odds-table";
+      const thead = document.createElement("thead");
+      const htr = document.createElement("tr");
+      ["Key Card", "Left", "Draw 1", "Prized"].forEach((col) => {
+        const th = document.createElement("th");
+        th.textContent = col;
+        htr.appendChild(th);
+      });
+      thead.appendChild(htr);
+      tbl.appendChild(thead);
+      const tbody = document.createElement("tbody");
+      entries.forEach(([k, v]) => {
+        const tr = document.createElement("tr");
+        [k, String(v.unseen_copies), v.draw_next_card_pct + "%", v.at_least_one_prized_pct + "%"].forEach((val) => {
+          const td = document.createElement("td");
+          td.textContent = val;
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+      });
+      tbl.appendChild(tbody);
+      details.appendChild(tbl);
     }
-  } else {
-    html += `<div style="margin-top:8px;font-size:11.5px;color:#94a3b8;">Win/Draw/Prize odds hidden.</div>`;
   }
+  body.appendChild(details);
 
-  body.innerHTML = html;
+  // 7. Post-Game Mistake Review
+  if (c.mistake_review && (st.done || (c.mistake_review.top_mistakes && c.mistake_review.top_mistakes.length))) {
+    const mr = c.mistake_review;
+    const revSec = document.createElement("div");
+    revSec.id = "coachReviewSection";
+    revSec.className = "review-panel";
+    const rTitle = document.createElement("div");
+    rTitle.style.fontWeight = "700";
+    rTitle.style.fontSize = "12.5px";
+    rTitle.style.color = "#fde68a";
+    rTitle.textContent = "Post-Game Mistake Review";
+    revSec.appendChild(rTitle);
+    if (mr.summary) {
+      const sumDiv = document.createElement("div");
+      sumDiv.style.fontSize = "11.5px";
+      sumDiv.style.color = "#cbd5e1";
+      sumDiv.style.marginTop = "3px";
+      sumDiv.textContent = mr.summary;
+      revSec.appendChild(sumDiv);
+    }
+    (mr.top_mistakes || []).slice(0, 3).forEach((m) => {
+      const item = document.createElement("div");
+      item.className = "review-item";
+      const hdr = document.createElement("div");
+      hdr.style.display = "flex";
+      hdr.style.alignItems = "center";
+      hdr.style.gap = "5px";
+      hdr.appendChild(makeGradeBadge(m.grade || "INACCURACY"));
+      const tSpan = document.createElement("span");
+      let txt = `T${m.turn_number || "?"}: ${m.chosen_label || ""}`;
+      if (!oddsHidden && typeof m.equity_delta_pct === "number") {
+        txt += ` (${m.equity_delta_pct.toFixed(1)}%)`;
+      }
+      tSpan.textContent = txt;
+      hdr.appendChild(tSpan);
+      item.appendChild(hdr);
+      if (m.best_label) {
+        const bestDiv = document.createElement("div");
+        bestDiv.style.color = "#86efac";
+        bestDiv.textContent = "Best: " + m.best_label;
+        item.appendChild(bestDiv);
+      }
+      revSec.appendChild(item);
+    });
+    body.appendChild(revSec);
+  }
 }
 
 async function startMatch() {
   if (busy) return;
-  busy = true;
+  const aiTier = document.getElementById("selAiLevel").value;
+  setBusy(true, aiTier === "master" ? "Master AI initializing..." : "Starting match...");
   setUiMsg("Starting match...", false);
   try {
     const rawSeed = document.getElementById("inpSeed").value.trim();
@@ -699,57 +1134,58 @@ async function startMatch() {
       player_deck: document.getElementById("selPlayerDeck").value,
       opp_deck: document.getElementById("selOppDeck").value,
       mode: document.getElementById("selMode").value,
-      ai_level: document.getElementById("selAiLevel").value,
+      ai_level: aiTier,
       bo3: document.getElementById("chkBo3").checked,
       hide_odds: document.getElementById("chkHideOdds").checked,
       seed: rawSeed ? parseInt(rawSeed, 10) : null,
     };
     const st = await apiPost("/api/match/new", payload);
-    busy = false;
+    setBusy(false);
     setUiMsg("Match running", false);
     renderState(st);
   } catch (err) {
-    busy = false;
+    setBusy(false);
     setUiMsg("Error: " + err.message, true);
   }
 }
 
 async function sendAction(idx) {
   if (busy) return;
-  busy = true;
+  const isMaster = currentState && currentState.ai_level === "master";
+  setBusy(true, isMaster ? "Master AI thinking..." : "Resolving move...");
   const elapsed = Math.max(1, Math.round((Date.now() - lastPromptTs) / 1000));
   try {
     const st = await apiPost("/api/match/action", { action_index: idx, elapsed_seconds: elapsed });
-    busy = false;
+    setBusy(false);
     renderState(st);
   } catch (err) {
-    busy = false;
+    setBusy(false);
     setUiMsg("Action error: " + err.message, true);
   }
 }
 
 async function askCoach() {
   if (busy) return;
-  busy = true;
+  setBusy(true, "Coach analyzing top 3 lines...");
   try {
     const res = await apiPost("/api/match/coach");
-    busy = false;
+    setBusy(false);
     renderState(res.state);
   } catch (err) {
-    busy = false;
+    setBusy(false);
     setUiMsg("Coach error: " + err.message, true);
   }
 }
 
 async function doUndo() {
   if (busy) return;
-  busy = true;
+  setBusy(true, "Undoing move...");
   try {
     const st = await apiPost("/api/match/undo");
-    busy = false;
+    setBusy(false);
     renderState(st);
   } catch (err) {
-    busy = false;
+    setBusy(false);
     setUiMsg("Undo error: " + err.message, true);
   }
 }
@@ -915,8 +1351,9 @@ function renderVisualPickerGrid() {
     const disCls = c.selectable ? "" : "disabled-card";
     const selCls = isSel ? "selected" : "";
     const badge = isSel ? `<span class="picker-check-badge">\u2713</span>` : "";
-    const imgHtml = c.image_url
-      ? `<img src="${escapeHtml(c.image_url)}" alt="${escapeHtml(c.name)}" />`
+    const safePickImg = safeImgUrl(c.image_url);
+    const imgHtml = safePickImg
+      ? `<img src="${escapeHtml(safePickImg)}" alt="${escapeHtml(c.name)}" />`
       : `<div style="height:140px;display:flex;align-items:center;justify-content:center;color:#64748b;font-size:11px;">${escapeHtml(c.name)}</div>`;
     const clickAttr = c.selectable && c.uid ? `onclick="togglePickerCard('${c.uid}')"` : "";
     return `

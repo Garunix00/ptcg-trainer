@@ -157,7 +157,11 @@ async function refreshReplays() {
 function fmtMonList(mons) {
   if (!mons || !mons.length) return "<span style='color:#64748b;'>Empty</span>";
   return mons
-    .map((m) => `<b>${escapeHtml(m.name)}</b> (${m.hp}/${m.max_hp} HP${m.energy.length ? ", " + m.energy.join("/") : ""})`)
+    .map((m) => {
+      const eList = Array.isArray(m.energy) ? m.energy : [];
+      const eStr = eList.length ? ", " + eList.map(escapeHtml).join("/") : "";
+      return `<b>${escapeHtml(m.name)}</b> (${Number(m.hp)}/${Number(m.max_hp)} HP${eStr})`;
+    })
     .join(" | ");
 }
 
@@ -200,12 +204,17 @@ async function inspectStep(stepIdx) {
 
 async function resumeReplay() {
   if (!currentReplayFile) return;
+  const modeEl = document.getElementById("selReplayMode");
+  const aiEl = document.getElementById("selReplayAiLevel");
+  const mode = modeEl ? modeEl.value : "coaching";
+  const aiLevel = aiEl ? aiEl.value : "strong";
   try {
     await apiPost("/api/replays/resume", {
       filename: currentReplayFile,
       step_index: currentStep,
-      mode: "coaching",
-      ai_level: "strong",
+      mode,
+      ai_level: aiLevel,
+      hide_odds: false,
     });
     window.location.href = "/";
   } catch (err) {
@@ -417,7 +426,7 @@ function renderMatrixTable(summary) {
       const td = document.createElement("td");
       td.className = "mtx-cell";
 
-      if (rd.key === cd.key) {
+      if (rd.key === cd.key && (!cell || cell.is_mirror)) {
         td.classList.add("mtx-mir");
         td.textContent = "MIR";
         td.title = "Mirror: " + String(rd.short || rd.key);
@@ -563,14 +572,24 @@ function renderPairingInspector(summary, rowKey, colKey) {
     const p1Tok = String(first.seat_p1 || "");
     const p2Tok = String(first.seat_p2 || "");
     const aiTok = String(cfg.ai_level || "strong");
+    const oppAiTok = String(cfg.opp_ai_level || aiTok);
+    const p1AiTok = String(first.p1_ai || (first.swapped ? oppAiTok : aiTok));
+    const p2AiTok = String(first.p2_ai || (first.swapped ? aiTok : oppAiTok));
     const seedNum = Number(first.seed);
     const maxStepsNum = Number(cfg.max_steps || 1200);
+    const mbNum = Number(cfg.move_budget != null ? cfg.move_budget : 0.5);
     if (
       safeTokenRe.test(p1Tok) &&
       safeTokenRe.test(p2Tok) &&
       safeTokenRe.test(aiTok) &&
+      safeTokenRe.test(oppAiTok) &&
+      safeTokenRe.test(p1AiTok) &&
+      safeTokenRe.test(p2AiTok) &&
       Number.isInteger(seedNum) &&
-      Number.isInteger(maxStepsNum)
+      Number.isInteger(maxStepsNum) &&
+      Number.isFinite(mbNum) &&
+      mbNum >= 0.05 &&
+      mbNum <= 20
     ) {
       const reproCmd =
         "python scripts/bench_stage5_matrix.py --repro-p1 " +
@@ -581,6 +600,14 @@ function renderPairingInspector(summary, rowKey, colKey) {
         String(seedNum) +
         " --ai-level " +
         aiTok +
+        " --opp-ai-level " +
+        oppAiTok +
+        " --p1-ai " +
+        p1AiTok +
+        " --p2-ai " +
+        p2AiTok +
+        " --move-budget " +
+        String(mbNum) +
         " --max-steps " +
         String(maxStepsNum);
       const reproLbl = makeEl("div", "", "Reproduce Game #" + String(first.game_index) + ":");
@@ -635,6 +662,8 @@ function renderBenchmarkView() {
       "Run: " + String(summary.run_id || ""),
       "Focus: " + String(cfg.focus || ""),
       "AI: " + String(cfg.ai_level || ""),
+      "Opp AI: " + String(cfg.opp_ai_level || cfg.ai_level || ""),
+      "Budget: " + String(cfg.move_budget != null ? cfg.move_budget : 0.5) + "s",
       "Games/Pair: " + String(cfg.games_per_pairing || 0),
       "Seed: " + String(cfg.base_seed || 0),
       "Pairings: " + String(totals.completed_pairings || 0) + "/" + String(totals.planned_pairings || 0),
