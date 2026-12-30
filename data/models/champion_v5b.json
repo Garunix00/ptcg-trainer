@@ -1,0 +1,26 @@
+{
+  "schema_version": "stage5b.champion.v1",
+  "version": "v5b_gen1",
+  "generation": 1,
+  "feature_dim": 36,
+  "weights_file": "champion_gen1_20261230T093833Z.npz",
+  "sha256": "28173ee3b795f7db41d4b0e1af9458ee79273b80edabff63ff5058e7b0b5c6ce",
+  "temperature": 2.3,
+  "history": [
+    {
+      "weights_file": "champion_gen0_20261230T093610Z.npz",
+      "sha256": "90c5af1b82c2c2e464b4c4604c76217b396c645c3fa08bd72325e1439023290c",
+      "generation": 0,
+      "version": "v5b_prior"
+    }
+  ],
+  "promoted_at": "20261230T093833Z",
+  "eval_win_rate": 0.8333,
+  "train_metrics": {
+    "train_bce": 0.64944,
+    "val_bce": 0.64238,
+    "base_val_bce": 0.74067,
+    "temperature": 2.3,
+    "samples": 1073.0
+  }
+}

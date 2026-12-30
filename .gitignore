@@ -9,7 +9,10 @@ private_notes/
 
 battle_log/
 external/
-data/models/
+data/models/*
+!data/models/champion_v5b.json
+!data/models/champion_gen1_20261230T093833Z.npz
+!data/models/champion_gen0_20261230T093610Z.npz
 data/positions/
 data/saved_games/
 data/benchmarks/

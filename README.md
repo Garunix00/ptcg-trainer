@@ -1,30 +1,45 @@
 # PTCG Trainer
 
-An offline-first **Pokémon Trading Card Game (PTCG) match simulator and strategy coach** built on top of [`ptcg-engine`](https://github.com/gemelom/ptcg-engine), featuring a local browser playmat, 21 playable Standard meta decks, a live hypergeometric strategy coach, a real board position editor, and replay tools.
+An offline-first **Pokémon Trading Card Game (PTCG) match simulator, Master AI sparring partner, and Pro Live Strategy Coach** built on top of [`ptcg-engine`](https://github.com/gemelom/ptcg-engine), featuring a local browser playmat, 21 playable Standard meta decks, a 21-deck matchup matrix heatmap, a real board position editor, and replay tools.
 
 ---
 
 ## Features
 
 ### Playable Local Browser UI (`/`)
-- **PTCGL-style Playmat:** Centered Active Pokémon, 5-slot Benches (with automatic 8-slot expansion for **Area Zero Underdepths**), Stadium zone, Trainer play zone, and official Active + Bench game setup phase.
+- **PTCGL-style Playmat:** Centered Active Pokémon, 5-slot Benches (with automatic 8-slot expansion for **Area Zero Underdepths**), Stadium zone, Trainer play zone, pre-setup coin flip with First/Second choice, and official Active + Bench game setup phase.
 - **Interactive Controls:** Drag-and-drop cards from hand, click-to-act Pokémon action menu, Visual Card Picker with full-deck **Prize Check**, and a **Card Inspector** zoom modal showing attached Energy/Tools with direct Ability and Attack buttons.
-- **Game Feedback:** Effective attack damage previews (accounting for Weakness, Resistance, and modifiers like Premium Power Pro), coin flip graphics, status badges (Poison/Sleep/Retreat lock), and full match logs.
-- **Coaching Mode vs. Regular Mode:** Deterministic Undo in Coaching Mode, toggleable odds display, and optional **Best-of-3** matches with 2026 TPCi clock rules (50-minute round, +3 extra turns, 15-minute overtime cap).
+- **Game Feedback:** Effective attack damage previews (accounting for Weakness, Resistance, and modifiers like Premium Power Pro), universal coin flip overlay, status badges (Poison/Sleep/Confusion/Retreat lock), and full match logs.
+- **Coaching Mode vs. Regular Mode:** Deterministic Undo and Post-Game Mistake Review in Coaching Mode (strictly isolated with HTTP `403` in Regular Mode), toggleable `hide_odds` mode, custom imported decks in playmat selectors, and optional **Best-of-3** matches with 2026 TPCi clock rules (50-minute round, +3 extra turns, 15-minute overtime cap).
 
-### Live Strategy Coach
-- **Prize-Map & Board Denial Evaluator:** Evaluates prize races and multi-prize KO lines.
-- **Opponent Threat Estimator:** Exact hypergeometric draw/prize odds and incoming KO threat analysis.
-- **AI Opponents:** Selectable Random, Basic, and Strong heuristic agents (`src/ai/baseline_agent.py`), plus hidden-information search and training utilities (`src/ai/search.py`, `src/ai/trainer.py`).
+### Master AI & Pro Live Strategy Coach
+- **Master AI (`master` tier):** Pure Python/NumPy determinized hidden-information search (`src/ai/master_agent.py`, `src/ai/search.py`, `src/engine_adapter/determinizer.py`) operating strictly on masked observations (`opp["hand"] is None`) with 1.5-ply opponent counter-turn + self-revenge evaluation and a calibrated 36-feature residual NumPy value network (`src/ai/evaluator.py`, shipped with trained `v5b_gen1` weights).
+- **Resumable Self-Play Trainer (`scripts/train_stage5b.py`):** Offline `ptcg.traj.v1` trajectory generation, whole-game grouped train/validation splits, regularized anchored Adam + Platt temperature calibration, SHA-256 weight verification, and automatic rollback (`--rollback`).
+- **Pro Live Coach:** Search-backed **Top-3 ranked lines** (`eval_score`, `win_equity_pct`, plain-English explanations, and opponent counterplay forecasts), **5-tier Move-Equity grading** (`EXCELLENT` / `GOOD` / `INACCURACY` / `MISTAKE` / `BLUNDER`), post-game mistake review (pruned on Undo), prize-map/board-denial evaluator, hypergeometric threat odds, and grounded tips from `config/experts_registry.json` plus optional local read-only `private_notes/`.
+- **Selectable AI Opponents:** Random, Basic, Strong (`src/ai/baseline_agent.py`), and Master (`master`) across Playmat, Board Editor, Replay Resume, and CLI benchmarks.
 
 ### Board Position Editor (`/editor`)
 - Construct real, `StateChecker`-validated `ptcg-engine` board states from scratch or presets.
-- Run the Live Coach on any custom board state, save positions, or click **Play From Here** to practice tricky endgames.
+- Run the Pro Live Coach on any custom board state, save positions, or click **Play From Here** against any AI tier (including Master AI) to practice tricky endgames.
 
-### Format Switcher, Replay Hub (`/hub`), & Deck Tools (`/tools`)
+### Format Switcher, Replay Hub, & 21-Deck Matchup Matrix (`/hub`)
+- **21-Deck Matchup Heatmap & CLI (`scripts/bench_stage5_matrix.py`):** Run resumable symmetric or asymmetric (`--ai-level` vs. `--opp-ai-level`) self-play sweeps, inspect interactive win-rate heatmaps in `/hub`, and copy exact single-game `--repro-p1` / `--repro-p2` commands.
 - **Formats:** Switch between `Standard 2026-27 (H-I-J)`, `Post-H Forecast`, and `Flowing Fists (Unreleased)` and check deck legality.
-- **Replays:** Save match replays, inspect them step-by-step, and resume play from any point.
-- **Deck Importer & Offline OCR:** Paste TCG Live decklists or upload decklist screenshots (processed offline via RapidOCR) with card-by-card legality and engine-implementation verification.
+- **Replays:** Save match replays, inspect them step-by-step, and resume play from any point across all 21 archetypes.
+- **Deck Importer & Offline OCR (`/tools`):** Paste TCG Live decklists or upload decklist screenshots (processed offline via RapidOCR) with card-by-card legality and engine-implementation verification.
+
+---
+
+## Roadmap — What the App Still Needs
+
+This list tracks the remaining features, training milestones, and polish planned next (updated as items ship):
+
+- [ ] **Extended Self-Play & Deeper Master AI Strength:** Run full `--preset overnight` self-play (`scripts/train_stage5b.py --preset overnight`) across all 21 archetypes, expand training data/calibration, and deepen multi-turn combo planning (e.g., *Cursed Blast* + *Phantom Dive* lethal math, *Adrena-Brain* counter placement, *Solar Transfer* energy consolidation) to push `MasterAgent` closer to tournament-top-player strength.
+- [ ] **Full 21-Deck `master` Matchup Benchmark Sweep:** Run a deeper multi-seed benchmark matrix across all 21 decks (`scripts/bench_stage5_matrix.py --ai-level master`) to identify and patch remaining archetype-specific lines and hard-counter matchups.
+- [ ] **Interactive Drills & Tactical Puzzles (`data/drills/`):** Populate `data/drills/` with curated lethal-line, prize-map denial, and sequencing puzzles built on the Board Editor engine and add a dedicated Drill Mode UI.
+- [ ] **In-App Decklist Builder / Editor:** Add full interactive decklist editing inside `/tools` alongside the existing TCG Live text and offline OCR importers.
+- [ ] **New-Set Card Artwork & Future Rotation Support:** Re-cache artwork via `scripts/cache_all_deck_images.py` as TCGdex publishes images for newly released `DLR`/`PBL`/`CRI` cards (currently rendered as offline text tiles), implement newly released Standard sets, and keep `config/experts_registry.json` current with tournament results and tips.
+- [ ] **UI Polish & Automated GitHub Actions CI:** Add a GitHub Actions workflow to run `pytest tests/` automatically on pushes/PRs, display the active `champion_v5b.json` model version/generation in the Playmat UI, improve narrow-screen/mobile responsiveness, and tidy minor edge cases (such as aligning the empty-string fallback in `makeGradeBadge`).
 
 ---
 
@@ -117,7 +132,7 @@ python scripts/play_stage2.py
 
 ## Running Tests
 
-Run the project's test suite (100+ unit, engine-rule, fuzz, and UI API tests):
+Run the project's test suite (142 unit, engine-rule, fuzz, benchmark, Master AI, and UI API tests):
 
 ```bash
 pytest tests/
